@@ -165,7 +165,7 @@ const likesMap = new Map(allLikes.map(l => [l.slug, l.count]));
   .blog-search-wrapper { display: flex; align-items: center; gap: 0.75rem; background: var(--color-bg-card); border: 1px solid var(--color-border); border-radius: var(--radius); padding: 0.75rem 1.25rem; transition: border-color var(--transition), box-shadow var(--transition); }
   .blog-search-wrapper:focus-within { border-color: var(--color-primary); box-shadow: 0 0 0 3px rgba(0,212,255,0.08); }
   .blog-search-wrapper svg { color: var(--color-text-muted); flex-shrink: 0; }
-  #blog-search { flex: 1; border: none; outline: none; background: none; color: var(--color-text); font-size: 1rem; font-family: var(--font-sans); }
+  #blog-search { flex: 1; min-width: 0; width: 100%; border: none; outline: none; background: none; color: var(--color-text); font-size: 1rem; font-family: var(--font-sans); }
   #blog-search::placeholder { color: var(--color-text-muted); }
   .blog-count { font-size: 0.82rem; font-family: var(--font-mono); color: var(--color-text-muted); white-space: nowrap; background: var(--color-bg-alt); padding: 0.2rem 0.6rem; border-radius: 20px; border: 1px solid var(--color-border); }
   .tag-filters { display: flex; gap: 0.5rem; flex-wrap: wrap; }

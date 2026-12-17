@@ -1,33 +1,37 @@
 ---
-export const prerender = true;
+export const prerender = false;
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import BlogCard from '../../components/BlogCard.astro';
 import { getCollection } from 'astro:content';
+import { setPublicCdnCache } from '../../lib/api-utils';
 import { toSeriesSlug } from '../../lib/slugs';
 
-export async function getStaticPaths() {
-  const allPosts = await getCollection('blog', ({ data }) => !data.draft && !!data.series);
-  const bySlug = new Map<string, string>();
-  for (const p of allPosts) {
-    const name = p.data.series?.trim();
-    if (!name) continue;
-    const slug = toSeriesSlug(name);
-    if (slug && !bySlug.has(slug)) {
-      bySlug.set(slug, name);
-    }
-  }
+setPublicCdnCache(Astro.response, 300, 3600);
 
-  return Array.from(bySlug.entries()).map(([slug, seriesName]) => ({
-    params: { series: slug },
-    props: { seriesName },
-  }));
+const rawParam = Astro.params.series || '';
+let paramSeries = rawParam;
+try {
+  paramSeries = decodeURIComponent(rawParam);
+} catch {
+  paramSeries = rawParam;
+}
+const canonicalSlug = toSeriesSlug(paramSeries);
+
+const allPosts = await getCollection('blog', ({ data }) => !data.draft && !!data.series);
+const matchingPosts = allPosts.filter(
+  (p) => toSeriesSlug(p.data.series || '') === canonicalSlug
+);
+
+if (matchingPosts.length > 0 && paramSeries !== canonicalSlug) {
+  return Astro.redirect(`/series/${canonicalSlug}`, 301);
 }
 
-const { seriesName } = Astro.props as { seriesName: string };
-const allPosts = await getCollection('blog', ({ data }) => !data.draft && !!data.series);
-const posts = allPosts.filter(p => p.data.series?.trim() === seriesName);
-const sorted = posts.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
-const decodedSeries = seriesName;
+const sorted = matchingPosts.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
+const decodedSeries = matchingPosts[0]?.data.series?.trim() || paramSeries.trim() || 'Unknown Series';
+
+if (sorted.length === 0) {
+  Astro.response.status = 404;
+}
 ---
 
 <BaseLayout
