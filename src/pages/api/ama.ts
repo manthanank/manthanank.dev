@@ -1,5 +1,7 @@
 import type { APIRoute } from 'astro';
-import { db, AMAQuestions, sql } from 'astro:db';
+import { db, AMAQuestions, desc, eq, sql } from 'astro:db';
+import { jsonResponse, sanitizeEmailSubjectPart } from '../../lib/api-utils';
+import { checkRateLimit, getClientIp } from '../../lib/rate-limit';
 
 export const prerender = false;
 
@@ -21,29 +23,47 @@ async function ensureTable() {
 // POST /api/ama — submit a new question
 export const POST: APIRoute = async ({ request }) => {
   try {
-    const body = await request.json();
-    const { name, question } = body || {};
-
-    if (!name?.trim() || !question?.trim()) {
-      return new Response(JSON.stringify({ error: 'Name and question are required.' }), {
-        status: 400,
-        headers: { 'Content-Type': 'application/json' },
-      });
+    const ip = getClientIp(request);
+    const limit = checkRateLimit(`ama-post:${ip}`, 5, 60_000);
+    if (!limit.allowed) {
+      return jsonResponse(
+        { error: 'Too many submissions. Please wait a minute and try again.' },
+        429,
+        { 'Retry-After': String(limit.retryAfterSec) }
+      );
     }
 
-    if (question.trim().length > 1000) {
-      return new Response(JSON.stringify({ error: 'Question must be under 1000 characters.' }), {
-        status: 400,
-        headers: { 'Content-Type': 'application/json' },
-      });
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return jsonResponse({ error: 'Invalid request body.' }, 400);
+    }
+
+    const botField = typeof body['bot-field'] === 'string' ? body['bot-field'].trim() : '';
+    if (botField) {
+      return jsonResponse({ error: 'Bot detected.' }, 400);
+    }
+
+    const name = typeof body.name === 'string' ? body.name.trim() : '';
+    const question = typeof body.question === 'string' ? body.question.trim() : '';
+
+    if (!name || !question) {
+      return jsonResponse({ error: 'Name and question are required.' }, 400);
+    }
+
+    if (name.length > 80) {
+      return jsonResponse({ error: 'Name must be 80 characters or fewer.' }, 400);
+    }
+
+    if (question.length > 1000) {
+      return jsonResponse({ error: 'Question must be under 1000 characters.' }, 400);
     }
 
     await ensureTable();
 
     await db.insert(AMAQuestions).values({
       id: crypto.randomUUID(),
-      name: name.trim().slice(0, 80),
-      question: question.trim(),
+      name,
+      question,
       answer: null,
       answered: false,
       createdAt: new Date(),
@@ -57,45 +77,41 @@ export const POST: APIRoute = async ({ request }) => {
         await resend.emails.send({
           from: 'AMA <hello@manthanank.dev>',
           to: 'manthan.ank46@gmail.com',
-          subject: `New AMA Question from ${name.trim()}`,
-          text: `Name: ${name.trim()}\nQuestion: ${question.trim()}`,
+          subject: `New AMA Question from ${sanitizeEmailSubjectPart(name)}`,
+          text: `Name: ${name}\nQuestion: ${question}`,
         });
       }
     } catch (emailErr) {
       console.warn('Failed to send notification email', emailErr);
     }
 
-    return new Response(JSON.stringify({ success: true }), {
-      status: 201,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  } catch (err: any) {
+    return jsonResponse({ success: true }, 201);
+  } catch (err) {
     console.error('AMA POST error:', err);
-    return new Response(JSON.stringify({ error: err?.message || 'Internal server error.' }), {
-      status: 500,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return jsonResponse({ error: 'Internal server error.' }, 500);
   }
 };
 
-// GET /api/ama — return all answered questions
+// GET /api/ama — return only answered questions
 export const GET: APIRoute = async () => {
   try {
     await ensureTable();
 
     const questions = await db
-      .select()
+      .select({
+        id: AMAQuestions.id,
+        name: AMAQuestions.name,
+        question: AMAQuestions.question,
+        answer: AMAQuestions.answer,
+        createdAt: AMAQuestions.createdAt,
+      })
       .from(AMAQuestions)
-      .orderBy(AMAQuestions.createdAt);
+      .where(eq(AMAQuestions.answered, true))
+      .orderBy(desc(AMAQuestions.createdAt));
 
-    return new Response(JSON.stringify(questions), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
-  } catch (err: any) {
-    return new Response(JSON.stringify({ error: err?.message || 'Internal server error.', questions: [] }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' },
-    });
+    return jsonResponse(questions, 200);
+  } catch (err) {
+    console.error('AMA GET error:', err);
+    return jsonResponse({ error: 'Failed to load AMA questions.' }, 500);
   }
 };

@@ -43,7 +43,7 @@ const navLinks = [
         <CommandPalette />
         <ThemeToggle />
         <SoundToggle />
-        <button class="mobile-toggle" aria-label="Toggle navigation" id="mobile-toggle">
+        <button class="mobile-toggle" aria-label="Toggle navigation" aria-expanded="false" aria-controls="nav-links" id="mobile-toggle">
           <span class="bar"></span>
           <span class="bar"></span>
           <span class="bar"></span>
@@ -61,39 +61,47 @@ const navLinks = [
 
     if (!toggle || !navLinks) return;
 
-    // Reset state
     navLinks.classList.remove('open');
     toggle.classList.remove('active');
+    toggle.setAttribute('aria-expanded', 'false');
 
-    // Toggle menu
+    if (toggle.dataset.bound === 'true') return;
+    toggle.dataset.bound = 'true';
+
     toggle.addEventListener('click', (e) => {
-      e.stopPropagation(); // Prevent global listener from closing it immediately
-      navLinks.classList.toggle('open');
-      toggle.classList.toggle('active');
+      e.stopPropagation();
+      const isOpen = navLinks.classList.toggle('open');
+      toggle.classList.toggle('active', isOpen);
+      toggle.setAttribute('aria-expanded', String(isOpen));
     });
 
-    // Close menu on link click
     links?.forEach((link) => {
       link.addEventListener('click', () => {
         navLinks.classList.remove('open');
         toggle.classList.remove('active');
+        toggle.setAttribute('aria-expanded', 'false');
       });
     });
   }
 
-  // Close menu when clicking outside (Global listener added once)
-  document.addEventListener('click', (e) => {
-    const toggle = document.getElementById('mobile-toggle');
-    const navLinks = document.getElementById('nav-links');
-    const target = e.target as HTMLElement;
-    
-    if (navLinks?.classList.contains('open') && 
-        !navLinks.contains(target) && 
-        !toggle?.contains(target)) {
-      navLinks.classList.remove('open');
-      toggle?.classList.remove('active');
-    }
-  });
+  if (!(window as any).__headerOutsideBound) {
+    (window as any).__headerOutsideBound = true;
+    document.addEventListener('click', (e) => {
+      const toggle = document.getElementById('mobile-toggle');
+      const navLinks = document.getElementById('nav-links');
+      const target = e.target as HTMLElement;
+
+      if (
+        navLinks?.classList.contains('open') &&
+        !navLinks.contains(target) &&
+        !toggle?.contains(target)
+      ) {
+        navLinks.classList.remove('open');
+        toggle?.classList.remove('active');
+        toggle?.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
 
   // Handle both initial load and view transitions
   document.addEventListener('astro:page-load', initNav);

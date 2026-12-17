@@ -2,7 +2,7 @@
 ---
 <div class="floating-chat-container" id="floating-chat">
   <!-- Expanded Chat Drawer -->
-  <div class="chat-drawer" id="chat-drawer" aria-hidden="true">
+  <div class="chat-drawer" id="chat-drawer" aria-hidden="true" inert>
     <div class="drawer-header">
       <div class="drawer-bot-info">
         <span class="pulse-indicator"></span>
@@ -47,10 +47,38 @@
 </div>
 
 <script>
+  import { parseSafeMarkdown } from '../lib/html';
+
   interface Message {
     role: 'user' | 'assistant';
     content: string;
     time?: string;
+  }
+
+  function setDrawerOpen(open: boolean, restoreFocus = false) {
+    const drawer = document.getElementById('chat-drawer');
+    const trigger = document.getElementById('chat-trigger');
+    const input = document.getElementById('drawer-input') as HTMLInputElement | null;
+    if (!drawer) return;
+
+    if (open) {
+      drawer.classList.add('open');
+      drawer.setAttribute('aria-hidden', 'false');
+      drawer.removeAttribute('inert');
+      setTimeout(() => input?.focus(), 250);
+    } else {
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && drawer.contains(active)) {
+        if (restoreFocus && trigger) {
+          trigger.focus();
+        } else {
+          active.blur();
+        }
+      }
+      drawer.classList.remove('open');
+      drawer.setAttribute('aria-hidden', 'true');
+      drawer.setAttribute('inert', '');
+    }
   }
 
   function initFloatingChat() {
@@ -62,59 +90,39 @@
     const messagesCont = document.getElementById('drawer-messages');
     const typing = document.getElementById('mini-typing');
 
-    if (!trigger || !drawer || !closeBtn || !form || !input || !messagesCont) return;
+    if (!trigger || !drawer || !closeBtn || !form || !input || !messagesCont || form.dataset.bound === 'true') return;
+    form.dataset.bound = 'true';
 
     let chatHistory: Message[] = [];
+
+    // Ensure initial closed state keeps inert synced
+    if (!drawer.classList.contains('open')) {
+      drawer.setAttribute('inert', '');
+    }
 
     // Toggle drawer
     trigger.addEventListener('click', (e) => {
       e.stopPropagation();
       const isOpen = drawer.classList.contains('open');
-      if (isOpen) {
-        drawer.classList.remove('open');
-        drawer.setAttribute('aria-hidden', 'true');
-      } else {
-        drawer.classList.add('open');
-        drawer.setAttribute('aria-hidden', 'false');
-        setTimeout(() => input.focus(), 250);
-      }
+      setDrawerOpen(!isOpen, isOpen);
     });
 
     closeBtn.addEventListener('click', (e) => {
       e.stopPropagation();
-      drawer.classList.remove('open');
-      drawer.setAttribute('aria-hidden', 'true');
-    });
-
-    // Close on click outside
-    document.addEventListener('click', (e) => {
-      const target = e.target as HTMLElement;
-      if (drawer.classList.contains('open') && 
-          !drawer.contains(target) && 
-          !trigger.contains(target)) {
-        drawer.classList.remove('open');
-        drawer.setAttribute('aria-hidden', 'true');
-      }
+      setDrawerOpen(false, true);
     });
 
     function appendMiniMessage(role: 'user' | 'assistant', text: string) {
       const msgDiv = document.createElement('div');
       msgDiv.className = `mini-msg ${role}`;
-      
+
       const bubble = document.createElement('div');
       bubble.className = 'mini-bubble';
-      bubble.innerHTML = parseMarkdown(text);
-      
+      bubble.innerHTML = parseSafeMarkdown(text);
+
       msgDiv.appendChild(bubble);
       messagesCont?.appendChild(msgDiv);
       scrollToBottom();
-    }
-
-    function parseMarkdown(text: string) {
-      return text
-        .replace(/\*\*(.*?)\*\*/g, '<strong>$1</strong>')
-        .replace(/^\s*\*\s+(.*?)$/gm, '• $1')
-        .replace(/\n/g, '<br />');
     }
 
     function scrollToBottom() {
@@ -130,7 +138,7 @@
 
       appendMiniMessage('user', val);
       chatHistory.push({ role: 'user', content: val });
-      
+
       input.value = '';
       if (typing) typing.style.display = 'flex';
       scrollToBottom();
@@ -143,23 +151,47 @@
         });
 
         const data = await res.json();
-        
+
         if (typing) typing.style.display = 'none';
 
         if (res.ok && data.reply) {
           appendMiniMessage('assistant', data.reply);
           chatHistory.push({ role: 'assistant', content: data.reply });
         } else {
-          appendMiniMessage('assistant', "I'm offline. Email Manthan directly at manthan.ank46@gmail.com!");
+          appendMiniMessage('assistant', data.error || "I'm offline. Email Manthan directly at manthan.ank46@gmail.com!");
         }
-      } catch (err) {
+      } catch {
         if (typing) typing.style.display = 'none';
-        appendMiniMessage('assistant', "Network issue. Please try again!");
+        appendMiniMessage('assistant', 'Network issue. Please try again!');
       }
     });
   }
 
-  // Setup
+  // Single global click-outside / Escape listeners querying live DOM elements
+  if (!(window as any).__floatingChatOutsideBound) {
+    (window as any).__floatingChatOutsideBound = true;
+    document.addEventListener('click', (e) => {
+      const drawer = document.getElementById('chat-drawer');
+      const trigger = document.getElementById('chat-trigger');
+      const target = e.target as Node;
+      if (
+        drawer &&
+        trigger &&
+        drawer.classList.contains('open') &&
+        !drawer.contains(target) &&
+        !trigger.contains(target)
+      ) {
+        setDrawerOpen(false, false);
+      }
+    });
+    document.addEventListener('keydown', (e) => {
+      const drawer = document.getElementById('chat-drawer');
+      if (e.key === 'Escape' && drawer?.classList.contains('open')) {
+        setDrawerOpen(false, true);
+      }
+    });
+  }
+
   initFloatingChat();
   document.addEventListener('astro:after-swap', initFloatingChat);
 </script>
@@ -388,9 +420,31 @@
     box-shadow: 0 4px 10px rgba(0, 212, 255, 0.2);
   }
 
+  @media (max-width: 768px) {
+    .floating-chat-container {
+      bottom: 1rem;
+      right: 1rem;
+    }
+
+    .chat-bubble {
+      width: 44px;
+      height: 44px;
+      opacity: 0.92;
+    }
+
+    .chat-drawer {
+      bottom: 56px;
+      max-width: calc(100vw - 2rem);
+    }
+
+    #drawer-input {
+      font-size: 1rem;
+    }
+  }
+
   @media (max-width: 480px) {
     .chat-drawer {
-      width: 280px;
+      width: min(300px, calc(100vw - 2rem));
       height: 380px;
     }
   }

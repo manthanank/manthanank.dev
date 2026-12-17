@@ -113,51 +113,55 @@
   import confetti from 'canvas-confetti';
 
   function initNewsletter() {
-    const form = document.getElementById('newsletter-form');
-    const input = document.getElementById('email-input') as HTMLInputElement;
+    const form = document.getElementById('newsletter-form') as HTMLFormElement | null;
+    const input = document.getElementById('email-input') as HTMLInputElement | null;
     const btn = document.getElementById('subscribe-btn');
     const msg = document.getElementById('newsletter-message');
 
-    if (!form || !input || !btn || !msg) return;
+    if (!form || !input || !btn || !msg || form.dataset.bound === 'true') return;
+    form.dataset.bound = 'true';
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
-      
-      const email = input.value;
+
+      const email = input.value.trim();
       if (!email) return;
 
-      btn.innerHTML = 'Subscribing...';
+      btn.textContent = 'Subscribing...';
       btn.setAttribute('disabled', 'true');
-      
+
       try {
         const res = await fetch('/api/newsletter', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ email })
         });
-        
+        const data = await res.json().catch(() => ({}));
+
         if (res.ok) {
           confetti({
             particleCount: 80,
             spread: 50,
             origin: { y: 0.8 }
           });
-          msg.textContent = "Thanks for subscribing! Check your inbox to confirm.";
+          msg.textContent = data.alreadySubscribed
+            ? "You're already subscribed to the newsletter!"
+            : "Thanks for subscribing! You'll be notified when new articles go live.";
           msg.className = 'newsletter-message success';
           input.value = '';
         } else {
-          msg.textContent = "Oops! Something went wrong. Please try again.";
+          msg.textContent = data.error || 'Oops! Something went wrong. Please try again.';
           msg.className = 'newsletter-message error';
         }
-      } catch (err) {
-        msg.textContent = "Oops! Something went wrong. Please try again.";
+      } catch {
+        msg.textContent = 'Oops! Something went wrong. Please try again.';
         msg.className = 'newsletter-message error';
       }
 
       msg.style.display = 'block';
-      btn.innerHTML = 'Subscribe';
+      btn.textContent = 'Subscribe';
       btn.removeAttribute('disabled');
-      
+
       setTimeout(() => {
         msg.style.display = 'none';
       }, 5000);

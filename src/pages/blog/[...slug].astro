@@ -5,6 +5,7 @@ import BlogCard from '../../components/BlogCard.astro';
 import TableOfContents from '../../components/TableOfContents.astro';
 import Newsletter from '../../components/Newsletter.astro';
 import { getCollection, render } from 'astro:content';
+import { toSeriesSlug } from '../../lib/slugs';
 
 export async function getStaticPaths() {
   const isDev = import.meta.env.DEV;
@@ -73,7 +74,7 @@ const relatedPosts = allPosts
           {(post.data.series || (post.data.tags?.length ?? 0) > 0) && (
             <div class="post-taxonomy">
               {post.data.series && (
-                <a class="post-series" href={`/series/${encodeURIComponent(post.data.series)}`}>Series: {post.data.series}</a>
+                <a class="post-series" href={`/series/${toSeriesSlug(post.data.series)}`}>Series: {post.data.series}</a>
               )}
               {(post.data.tags?.length ?? 0) > 0 && (
                 <div class="post-tags">
@@ -155,6 +156,8 @@ const relatedPosts = allPosts
 </BaseLayout>
 
 <script>
+  import { initLikeButtons, initViewCounters } from '../../lib/reactions';
+
   function initReadingProgress() {
     const bar = document.getElementById('reading-progress-bar');
     if (!bar) return;
@@ -217,7 +220,8 @@ const relatedPosts = allPosts
 
   function initShare() {
     const btn = document.getElementById('copy-post-link');
-    if (!btn) return;
+    if (!btn || btn.dataset.bound === 'true') return;
+    btn.dataset.bound = 'true';
     btn.addEventListener('click', async () => {
       const url = window.location.href;
       try {
@@ -230,129 +234,16 @@ const relatedPosts = allPosts
     });
   }
 
-  function initInteractions() {
-    // 1. Setup real views
-    const viewCounters = document.querySelectorAll('.view-counter');
-    viewCounters.forEach(async (counter) => {
-      const id = counter.id.replace('view-counter-', '');
-      const textEl = counter.querySelector('.view-count-text');
-      if (!textEl) return;
-      
-      try {
-        const storageKey = `viewed_${id}`;
-        const hasViewed = sessionStorage.getItem(storageKey);
-        
-        let method = 'POST';
-        if (hasViewed) {
-          method = 'GET';
-        }
-
-        const res = await fetch(`/api/views/${id}`, { method });
-        const data = await res.json();
-        
-        if (!hasViewed) {
-          sessionStorage.setItem(storageKey, 'true');
-        }
-        
-        textEl.textContent = `${data.views || data.count || 0} views`;
-        textEl.classList.remove('skeleton');
-      } catch (e) {
-        textEl.textContent = '0 views';
-        textEl.classList.remove('skeleton');
-      }
-    });
-
-    // 2. Setup likes
-    const likeBtns = document.querySelectorAll('.like-btn');
-    likeBtns.forEach(async (btn) => {
-      const id = btn.id.replace('like-btn-', '');
-      const countEl = btn.querySelector('.like-count');
-      const icon = btn.querySelector('.heart-icon');
-      if (!countEl || !icon) return;
-
-      const storageKey = `liked_${id}`;
-      let isLiked = localStorage.getItem(storageKey) === 'true';
-      
-      // Initial fetch
-      try {
-        const res = await fetch(`/api/likes/${id}`);
-        const data = await res.json();
-        countEl.textContent = data.likes.toString();
-      } catch (e) {
-        countEl.textContent = '0';
-      }
-
-      if (isLiked) {
-        btn.classList.add('liked');
-        icon.setAttribute('fill', 'var(--color-primary)');
-        icon.setAttribute('stroke', 'var(--color-primary)');
-      }
-
-      // We need to keep track if a request is in progress to avoid spam
-      let isLiking = false;
-
-      btn.addEventListener('click', async () => {
-        if (isLiking) return;
-        isLiking = true;
-        
-        isLiked = !isLiked;
-        localStorage.setItem(storageKey, isLiked.toString());
-        
-        // Optimistic UI update
-        let currentLikes = parseInt(countEl.textContent || '0');
-        
-        if (isLiked) {
-          countEl.textContent = (currentLikes + 1).toString();
-          btn.classList.add('liked');
-          icon.setAttribute('fill', 'var(--color-primary)');
-          icon.setAttribute('stroke', 'var(--color-primary)');
-          (btn as HTMLElement).style.transform = 'scale(1.2)';
-          setTimeout(() => (btn as HTMLElement).style.transform = 'scale(1)', 150);
-        } else {
-          countEl.textContent = Math.max(0, currentLikes - 1).toString();
-          btn.classList.remove('liked');
-          icon.setAttribute('fill', 'none');
-          icon.setAttribute('stroke', 'currentColor');
-        }
-
-        // Send to server
-        try {
-          const res = await fetch(`/api/likes/${id}`, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ action: isLiked ? 'like' : 'unlike' })
-          });
-          const data = await res.json();
-          // Update with real truth from server just in case
-          countEl.textContent = data.likes.toString();
-        } catch (e) {
-          // Revert on failure
-          isLiked = !isLiked;
-          localStorage.setItem(storageKey, isLiked.toString());
-          if (isLiked) {
-            btn.classList.add('liked');
-            icon.setAttribute('fill', 'var(--color-primary)');
-          } else {
-            btn.classList.remove('liked');
-            icon.setAttribute('fill', 'none');
-          }
-        } finally {
-          isLiking = false;
-        }
-      });
-    });
-  }
-
-  initReadingProgress();
-  initHeadingAnchors();
-  initShare();
-  initInteractions();
-  document.addEventListener('astro:after-swap', () => {
+  function initBlogPostPage() {
     initReadingProgress();
     initHeadingAnchors();
     initShare();
-    initInteractions();
-  });
+    initViewCounters();
+    initLikeButtons();
+  }
+
+  initBlogPostPage();
+  document.addEventListener('astro:after-swap', initBlogPostPage);
 </script>
 
 <style>
@@ -403,7 +294,7 @@ const relatedPosts = allPosts
     font-weight: 800;
     line-height: 1.2;
     margin-bottom: 1rem;
-    background: linear-gradient(135deg, #fff, var(--color-text));
+    background: linear-gradient(135deg, var(--color-text), var(--color-primary));
     -webkit-background-clip: text;
     background-clip: text;
     -webkit-text-fill-color: transparent;

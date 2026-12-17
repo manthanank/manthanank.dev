@@ -1,4 +1,5 @@
 ---
+export const prerender = true;
 import BaseLayout from '../layouts/BaseLayout.astro';
 ---
 
@@ -25,6 +26,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
 <script>
   import Fuse from 'fuse.js';
+  import { escapeHtml } from '../lib/html';
 
   type Item = {
     title: string;
@@ -34,13 +36,11 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     type: 'blog' | 'project';
   };
 
-  const input = document.getElementById('q') as HTMLInputElement | null;
-  const results = document.getElementById('results');
-
   let fuse: Fuse<Item> | null = null;
   let items: Item[] = [];
 
-  async function load() {
+  async function ensureIndex() {
+    if (fuse) return;
     const res = await fetch('/search.json');
     items = await res.json();
     fuse = new Fuse(items, {
@@ -54,13 +54,12 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       minMatchCharLength: 2,
       ignoreLocation: true,
     });
-    render(items.slice(0, 12));
   }
 
-  function render(list: Item[], query?: string) {
+  function render(results: HTMLElement | null, list: Item[], query?: string) {
     if (!results) return;
     if (list.length === 0) {
-      results.innerHTML = `<div class="empty">No results${query ? ` for "<strong>${query}</strong>"` : ''}.</div>`;
+      results.innerHTML = `<div class="empty">No results${query ? ` for "<strong>${escapeHtml(query)}</strong>"` : ''}.</div>`;
       return;
     }
 
@@ -68,15 +67,15 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       .map((item) => {
         const badge = item.type === 'blog' ? 'Blog' : 'Project';
         return `
-          <a class="result" href="${item.url}">
+          <a class="result" href="${escapeHtml(item.url)}">
             <div class="result-top">
-              <div class="result-title">${item.title}</div>
+              <div class="result-title">${escapeHtml(item.title)}</div>
               <span class="badge">${badge}</span>
             </div>
-            <div class="result-desc">${item.description ?? ''}</div>
+            <div class="result-desc">${escapeHtml(item.description ?? '')}</div>
             ${
               item.tags?.length
-                ? `<div class="result-tags">${item.tags.slice(0, 4).map((t) => `<span class="tag">${t}</span>`).join('')}</div>`
+                ? `<div class="result-tags">${item.tags.slice(0, 4).map((t) => `<span class="tag">${escapeHtml(t)}</span>`).join('')}</div>`
                 : ''
             }
           </a>
@@ -85,24 +84,45 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       .join('');
   }
 
-  function onInput() {
-    const q = input?.value.trim() || '';
-    if (!q) {
-      render(items.slice(0, 12));
-      return;
-    }
-    const found = fuse?.search(q).slice(0, 15).map((r) => r.item) || [];
-    render(found, q);
+  function init() {
+    const input = document.getElementById('q') as HTMLInputElement | null;
+    const results = document.getElementById('results');
+    if (!input || !results || input.dataset.bound === 'true') return;
+    input.dataset.bound = 'true';
+
+    const onInput = () => {
+      const q = input.value.trim();
+      if (!q) {
+        render(results, items.slice(0, 12));
+        return;
+      }
+      const found = fuse?.search(q).slice(0, 15).map((r) => r.item) || [];
+      render(results, found, q);
+    };
+
+    ensureIndex()
+      .then(() => {
+        onInput();
+      })
+      .catch(() => {});
+
+    input.addEventListener('input', onInput);
   }
 
-  function init() {
-    load().catch(() => {});
-    input?.addEventListener('input', onInput);
-
+  if (!(window as any).__searchPageKeyBound) {
+    (window as any).__searchPageKeyBound = true;
     window.addEventListener('keydown', (e) => {
-      if (e.key === '/' && document.activeElement?.tagName !== 'INPUT' && document.activeElement?.tagName !== 'TEXTAREA') {
+      const input = document.getElementById('q') as HTMLInputElement | null;
+      if (!input) return;
+      const active = document.activeElement as HTMLElement | null;
+      const isEditing =
+        active?.tagName === 'INPUT' ||
+        active?.tagName === 'TEXTAREA' ||
+        active?.tagName === 'SELECT' ||
+        active?.isContentEditable;
+      if (e.key === '/' && !isEditing) {
         e.preventDefault();
-        input?.focus();
+        input.focus();
       }
     });
   }

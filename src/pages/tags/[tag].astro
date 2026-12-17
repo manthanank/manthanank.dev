@@ -1,33 +1,66 @@
 ---
-export const prerender = true;
+export const prerender = false;
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import BlogCard from '../../components/BlogCard.astro';
 import ProjectCard from '../../components/ProjectCard.astro';
 import { getCollection } from 'astro:content';
+import { setPublicCdnCache } from '../../lib/api-utils';
+import { fetchDevtoArticles } from '../../lib/external';
 
-export async function getStaticPaths() {
-  const blog = await getCollection('blog', ({ data }) => !data.draft);
-  const projects = await getCollection('projects');
+setPublicCdnCache(Astro.response, 300, 3600);
 
-  const tags = new Set<string>();
-  blog.forEach((p) => (p.data.tags || []).forEach((t) => tags.add(t)));
-  projects.forEach((p) => (p.data.tags || []).forEach((t) => tags.add(t)));
-
-  return Array.from(tags.values()).map((tag) => ({
-    // Astro handles URL encoding for params; providing encoded values can cause
-    // mismatches for tags containing spaces/special characters at build time.
-    params: { tag },
-    props: { tag },
-  }));
+const rawParam = Astro.params.tag || '';
+let paramTag = rawParam;
+try {
+  paramTag = decodeURIComponent(rawParam);
+} catch {
+  paramTag = rawParam;
 }
+paramTag = paramTag.trim();
+const needle = paramTag.toLowerCase();
 
-const { tag } = Astro.props as { tag: string };
-const decodedTag = tag;
+const [localBlog, projects, devtoArticles] = await Promise.all([
+  getCollection('blog', ({ data }) => !data.draft && (data.tags || []).some((t) => t.trim().toLowerCase() === needle)),
+  getCollection('projects', (p) => (p.data.tags || []).some((t) => t.trim().toLowerCase() === needle)),
+  needle ? fetchDevtoArticles('manthanank', 1000) : Promise.resolve([]),
+]);
 
-const blog = await getCollection('blog', ({ data }) => !data.draft && (data.tags || []).includes(decodedTag));
-const projects = await getCollection('projects', (p) => (p.data.tags || []).includes(decodedTag));
+const matchingDevto = devtoArticles
+  .filter((a) => (a.tag_list || []).some((t) => t.trim().toLowerCase() === needle))
+  .map((a) => ({
+    title: a.title,
+    description: a.description,
+    pubDate: new Date(a.published_at),
+    tags: a.tag_list || [],
+    url: a.url,
+    readingTime: a.reading_time_minutes || undefined,
+  }));
 
-const sortedBlog = blog.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
+const combinedBlog = [
+  ...localBlog.map((post) => ({
+    title: post.data.title,
+    description: post.data.description,
+    pubDate: post.data.pubDate,
+    tags: post.data.tags,
+    url: `/blog/${post.id}`,
+    readingTime: Math.max(1, Math.round((post.body?.split(/\s+/g).length || 0) / 200)),
+  })),
+  ...matchingDevto,
+].sort((a, b) => b.pubDate.valueOf() - a.pubDate.valueOf());
+
+const matchedLabels = [
+  ...localBlog.flatMap((p) => p.data.tags || []),
+  ...projects.flatMap((p) => p.data.tags || []),
+  ...matchingDevto.flatMap((p) => p.tags || []),
+].filter((t) => t.trim().toLowerCase() === needle);
+
+const preferredLabel =
+  matchedLabels.find((t) => t.trim() !== t.trim().toLowerCase()) || matchedLabels[0] || paramTag || 'Unknown';
+const decodedTag = preferredLabel.trim();
+
+if (combinedBlog.length === 0 && projects.length === 0) {
+  Astro.response.status = 404;
+}
 ---
 
 <BaseLayout
@@ -39,7 +72,7 @@ const sortedBlog = blog.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate
     <div class="container">
       <h1 class="section-title">#{decodedTag}</h1>
       <p class="section-subtitle">
-        {sortedBlog.length + projects.length} item{sortedBlog.length + projects.length === 1 ? '' : 's'} tagged with <strong>{decodedTag}</strong>.
+        {combinedBlog.length + projects.length} item{combinedBlog.length + projects.length === 1 ? '' : 's'} tagged with <strong>{decodedTag}</strong>.
       </p>
       <div class="tag-actions">
         <a class="btn btn-outline" href="/tags">All tags</a>
@@ -49,18 +82,18 @@ const sortedBlog = blog.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate
   </section>
 
   <section class="container tag-section">
-    {sortedBlog.length > 0 && (
+    {combinedBlog.length > 0 && (
       <div class="tag-block">
         <h2 class="block-title">Blog</h2>
         <div class="grid">
-          {sortedBlog.map((post) => (
+          {combinedBlog.map((post) => (
             <BlogCard
-              title={post.data.title}
-              excerpt={post.data.description}
-              date={post.data.pubDate.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
-              tags={post.data.tags}
-              url={`/blog/${post.id}`}
-              readingTime={Math.max(1, Math.round((post.body?.split(/\s+/g).length || 0) / 200))}
+              title={post.title}
+              excerpt={post.description}
+              date={post.pubDate.toLocaleDateString('en-US', { year: 'numeric', month: 'short', day: 'numeric' })}
+              tags={post.tags}
+              url={post.url}
+              readingTime={post.readingTime}
             />
           ))}
         </div>
@@ -85,7 +118,7 @@ const sortedBlog = blog.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate
       </div>
     )}
 
-    {sortedBlog.length === 0 && projects.length === 0 && (
+    {combinedBlog.length === 0 && projects.length === 0 && (
       <div class="empty-state">
         <p>No items found for this tag.</p>
         <a class="btn btn-outline" href="/tags">Browse all tags</a>

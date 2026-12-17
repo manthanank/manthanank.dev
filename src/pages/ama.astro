@@ -50,6 +50,9 @@ try {
         Submit a Question
       </h2>
       <form id="ama-form" class="form">
+        <p class="hidden" style="display:none">
+          <label>Don’t fill this out if you’re human: <input id="ama-bot-field" name="bot-field" /></label>
+        </p>
         <div id="ama-error" class="error-banner" style="display:none;"></div>
         <div id="ama-success" class="success-banner" style="display:none;">Your question has been submitted! I'll answer it soon.</div>
 
@@ -114,11 +117,13 @@ try {
 
 <script>
   function initAMA() {
-    const form = document.getElementById('ama-form') as HTMLFormElement;
-    if (!form) return;
+    const form = document.getElementById('ama-form') as HTMLFormElement | null;
+    if (!form || form.dataset.bound === 'true') return;
+    form.dataset.bound = 'true';
 
     const nameInput = document.getElementById('ama-name') as HTMLInputElement;
     const questionInput = document.getElementById('ama-question') as HTMLTextAreaElement;
+    const botInput = document.getElementById('ama-bot-field') as HTMLInputElement | null;
     const submitBtn = document.getElementById('ama-submit') as HTMLButtonElement;
     const errBanner = document.getElementById('ama-error') as HTMLDivElement;
     const succBanner = document.getElementById('ama-success') as HTMLDivElement;
@@ -130,6 +135,7 @@ try {
 
       const name = nameInput.value.trim();
       const question = questionInput.value.trim();
+      const botField = botInput ? botInput.value : '';
       if (!name || !question) {
         errBanner.textContent = 'Both name and question are required.';
         errBanner.style.display = 'block';
@@ -143,7 +149,7 @@ try {
         const res = await fetch('/api/ama', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ name, question })
+          body: JSON.stringify({ name, question, 'bot-field': botField })
         });
 
         if (res.ok) {

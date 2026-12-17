@@ -5,6 +5,9 @@ import { getCollection } from 'astro:content';
 import { db, PageViews, PageLikes } from 'astro:db';
 import { isExcludedRepo } from '../data/excluded-repos';
 import { theLearningHubRepos } from '../data/thelearninghub';
+import { setPublicCdnCache } from '../lib/api-utils';
+
+setPublicCdnCache(Astro.response, 300, 3600);
 
 const localProjects = await getCollection('projects');
 const projectSlugsMap = new Map(localProjects.map(p => [p.id, p.id]));
@@ -161,12 +164,16 @@ const query = `
 let otherProjects: any[] = [];
 
 try {
+  if (!GITHUB_TOKEN) {
+    throw new Error('GITHUB_TOKEN is not configured');
+  }
   const res = await fetch('https://api.github.com/graphql', {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
       'Authorization': `Bearer ${GITHUB_TOKEN}`,
     },
+    signal: AbortSignal.timeout(5000),
     body: JSON.stringify({
       query,
       variables: { username: GITHUB_USERNAME },
@@ -265,7 +272,7 @@ const allTags = Array.from(new Set(allProjectsCombined.flatMap(p => p.tags || []
   </section>
 
   <!-- Section 1: Work & Career Projects (Merged Tech Ventures Group + Career Systems) -->
-  <section class="container work-projects-section">
+  <section class="container work-projects-section" data-project-section>
     <div class="section-header-block">
       <h2 class="subsection-title">
         <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="7" width="20" height="14" rx="2" ry="2"/><path d="M16 21V5a2 2 0 0 0-2-2h-4a2 2 0 0 0-2 2v16"/></svg>
@@ -287,7 +294,7 @@ const allTags = Array.from(new Set(allProjectsCombined.flatMap(p => p.tags || []
   </section>
 
   <!-- Section 2: Interactive Landing Page Systems -->
-  <section class="container landing-pages-section">
+  <section class="container landing-pages-section" data-project-section>
     <div class="section-header-block">
       <h2 class="subsection-title">
         <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="12 2 2 7 12 12 22 7 12 2"/><polyline points="2 17 12 22 22 17"/><polyline points="2 12 12 17 22 12"/></svg>
@@ -309,7 +316,7 @@ const allTags = Array.from(new Set(allProjectsCombined.flatMap(p => p.tags || []
   </section>
 
   <!-- Section 3: TheLearningHubOrg Open Source Curriculum -->
-  <section class="container learninghub-section" id="learninghub">
+  <section class="container learninghub-section" id="learninghub" data-project-section>
     <div class="section-header-block learninghub-header-block">
       <div class="learninghub-title-row">
         <h2 class="subsection-title">
@@ -338,7 +345,7 @@ const allTags = Array.from(new Set(allProjectsCombined.flatMap(p => p.tags || []
 
   <!-- Section 4: Other Open Source Projects -->
   {otherProjects.length > 0 && (
-    <section class="container projects-section">
+    <section class="container projects-section" data-project-section>
       <div class="section-header-block">
         <h2 class="subsection-title">
           <svg xmlns="http://www.w3.org/2000/svg" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="2" y1="12" x2="22" y2="12"/><path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z"/></svg>
@@ -371,15 +378,28 @@ const allTags = Array.from(new Set(allProjectsCombined.flatMap(p => p.tags || []
   function initProjectFilters() {
     const buttons = document.querySelectorAll('.filter-tag-btn');
     const cards = document.querySelectorAll('.project-card-item');
+    const sections = document.querySelectorAll('[data-project-section]') as NodeListOf<HTMLElement>;
 
     if (buttons.length === 0 || cards.length === 0) return;
 
     buttons.forEach(btn => {
+      if ((btn as HTMLElement).dataset.bound === 'true') return;
+      (btn as HTMLElement).dataset.bound = 'true';
+
       btn.addEventListener('click', () => {
         buttons.forEach(b => b.classList.remove('active'));
         btn.classList.add('active');
 
         const filter = btn.getAttribute('data-filter') || 'all';
+
+        sections.forEach((section) => {
+          const sectionCards = Array.from(section.querySelectorAll('.project-card-item'));
+          const hasMatch = sectionCards.some((card) => {
+            const tags = (card.getAttribute('data-tags') || '').split(',');
+            return filter === 'all' || tags.includes(filter);
+          });
+          section.style.display = hasMatch ? '' : 'none';
+        });
 
         cards.forEach((card: any) => {
           const tags = card.getAttribute('data-tags') || '';

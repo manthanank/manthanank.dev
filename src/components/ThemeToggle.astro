@@ -20,8 +20,15 @@
 <script>
   function setupTheme() {
     const themeToggle = document.getElementById('theme-toggle');
-    
     const themes = ['light', 'dark', 'catppuccin', 'tokyonight', 'gruvbox', 'nord'];
+    const themeColors: Record<string, string> = {
+      light: '#f8fafc',
+      dark: '#0f172a',
+      catppuccin: '#24273a',
+      tokyonight: '#1a1b26',
+      gruvbox: '#282828',
+      nord: '#2e3440',
+    };
 
     const getTheme = () => {
       if (typeof localStorage !== 'undefined' && localStorage.getItem('theme')) {
@@ -33,23 +40,41 @@
     const setTheme = (theme: string) => {
       document.documentElement.setAttribute('data-theme', theme);
       localStorage.setItem('theme', theme);
-      
-      // Update button aria-label
+      const metaTheme = document.querySelector('meta[name="theme-color"]');
+      if (metaTheme) {
+        metaTheme.setAttribute('content', themeColors[theme] || '#0f172a');
+      }
+
       if (themeToggle) {
         themeToggle.setAttribute('aria-label', `Theme: ${theme}. Click to switch.`);
         themeToggle.setAttribute('title', `Active Theme: ${theme}`);
       }
     };
 
-    // Initial check
     setTheme(getTheme() ?? 'dark');
 
-    themeToggle?.addEventListener('click', () => {
+    if (!themeToggle || themeToggle.dataset.bound === 'true') return;
+    themeToggle.dataset.bound = 'true';
+
+    themeToggle.addEventListener('click', () => {
       const currentTheme = document.documentElement.getAttribute('data-theme') || 'dark';
       const currentIndex = themes.indexOf(currentTheme);
       const nextIndex = (currentIndex + 1) % themes.length;
       const newTheme = themes[nextIndex];
       setTheme(newTheme);
+    });
+  }
+
+  if (!(window as any).__themeUpdatedBound) {
+    (window as any).__themeUpdatedBound = true;
+    window.addEventListener('theme-updated', (e: Event) => {
+      const theme = (e as CustomEvent<{ theme?: string }>).detail?.theme;
+      if (!theme) return;
+      const toggle = document.getElementById('theme-toggle');
+      if (toggle) {
+        toggle.setAttribute('aria-label', `Theme: ${theme}. Click to switch.`);
+        toggle.setAttribute('title', `Active Theme: ${theme}`);
+      }
     });
   }
 

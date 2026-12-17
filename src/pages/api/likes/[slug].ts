@@ -1,58 +1,73 @@
 export const prerender = false;
 import { db, PageLikes, eq, sql } from 'astro:db';
 import type { APIRoute } from 'astro';
+import { jsonResponse } from '../../../lib/api-utils';
+import { checkRateLimit, getClientIp } from '../../../lib/rate-limit';
+import { isValidSlug } from '../../../lib/slugs';
 
 export const POST: APIRoute = async ({ params, request }) => {
   const slug = params.slug;
-  if (!slug) return new Response('Missing slug', { status: 400 });
+  if (!isValidSlug(slug)) {
+    return jsonResponse({ error: 'Invalid slug.' }, 400);
+  }
 
-  const body = await request.json();
-  const action = body.action; // 'like' or 'unlike'
+  const ip = getClientIp(request);
+  const limit = checkRateLimit(`like:${ip}:${slug}`, 20, 60_000);
+  if (!limit.allowed) {
+    return jsonResponse(
+      { error: 'Too many requests.' },
+      429,
+      { 'Retry-After': String(limit.retryAfterSec) }
+    );
+  }
+
+  const body = await request.json().catch(() => null);
+  const action = body?.action;
+  if (action !== 'like' && action !== 'unlike') {
+    return jsonResponse({ error: 'Action must be "like" or "unlike".' }, 400);
+  }
 
   try {
-    const likes = await db.select().from(PageLikes).where(eq(PageLikes.slug, slug));
     let currentCount = 0;
 
-    if (likes.length === 0 && action === 'like') {
-      await db.insert(PageLikes).values({ slug, count: 1 });
-      currentCount = 1;
-    } else if (likes.length > 0) {
-      const increment = action === 'like' ? 1 : -1;
-      // Prevent negative likes
-      if (likes[0].count === 0 && increment === -1) {
-        currentCount = 0;
-      } else {
-        await db.update(PageLikes)
-          .set({ count: sql`count + ${increment}` })
-          .where(eq(PageLikes.slug, slug));
-        currentCount = likes[0].count + increment;
-      }
+    if (action === 'like') {
+      const rows = await db
+        .insert(PageLikes)
+        .values({ slug, count: 1 })
+        .onConflictDoUpdate({
+          target: PageLikes.slug,
+          set: { count: sql`${PageLikes.count} + 1` },
+        })
+        .returning({ count: PageLikes.count });
+      currentCount = rows[0]?.count ?? 1;
+    } else {
+      const rows = await db
+        .update(PageLikes)
+        .set({ count: sql`MAX(0, ${PageLikes.count} - 1)` })
+        .where(eq(PageLikes.slug, slug))
+        .returning({ count: PageLikes.count });
+      currentCount = rows[0]?.count ?? 0;
     }
 
-    return new Response(JSON.stringify({ likes: currentCount }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return jsonResponse({ likes: currentCount }, 200);
   } catch (e) {
-    console.error(e);
-    return new Response('Internal Server Error', { status: 500 });
+    console.error('Likes POST error:', e);
+    return jsonResponse({ error: 'Internal Server Error' }, 500);
   }
 };
 
 export const GET: APIRoute = async ({ params }) => {
   const slug = params.slug;
-  if (!slug) return new Response('Missing slug', { status: 400 });
+  if (!isValidSlug(slug)) {
+    return jsonResponse({ error: 'Invalid slug.' }, 400);
+  }
 
   try {
     const likes = await db.select().from(PageLikes).where(eq(PageLikes.slug, slug));
     const currentCount = likes.length > 0 ? likes[0].count : 0;
-
-    return new Response(JSON.stringify({ likes: currentCount }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return jsonResponse({ likes: currentCount }, 200);
   } catch (e) {
-    console.error(e);
-    return new Response('Internal Server Error', { status: 500 });
+    console.error('Likes GET error:', e);
+    return jsonResponse({ error: 'Internal Server Error' }, 500);
   }
 };

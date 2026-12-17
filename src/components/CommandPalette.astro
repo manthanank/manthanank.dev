@@ -4,6 +4,7 @@
 <div id="command-palette" 
   class="command-palette" 
   aria-hidden="true" 
+  inert
   role="dialog" 
   aria-modal="true"
 >
@@ -46,6 +47,7 @@
 </button>
 <script>
   import Fuse from 'fuse.js';
+  import { escapeHtml } from '../lib/html';
 
   interface PaletteItem {
     title: string;
@@ -57,7 +59,6 @@
     tags?: string[];
   }
 
-  const palette = document.getElementById('command-palette');
   const tNoResults = 'No results found';
   const tActions = 'Actions';
   const tPages = 'Pages';
@@ -70,17 +71,16 @@
     { title: 'Snippets', description: 'Bite-sized code snippets and TILs', url: '/snippets', type: 'page', category: tPages },
     { title: 'Tags', description: 'Browse by topic', url: '/tags', type: 'page', category: tPages },
     { title: 'Series', description: 'Browse blog series', url: '/series', type: 'page', category: tPages },
-    { title: 'NPM Packages', description: 'Open-source packages I\'ve published', url: '/packages', type: 'page', category: tPages },
+    { title: 'NPM Packages', description: "Open-source packages I've published", url: '/packages', type: 'page', category: tPages },
     { title: 'Timeline', description: 'My career journey from student to developer', url: '/timeline', type: 'page', category: tPages },
     { title: 'Bookmarks', description: 'Curated tools, resources, and links I use', url: '/bookmarks', type: 'page', category: tPages },
-    { title: 'Ask Me Anything', description: 'Submit a question and I\'ll answer publicly', url: '/ama', type: 'page', category: tPages },
+    { title: 'Ask Me Anything', description: "Submit a question and I'll answer publicly", url: '/ama', type: 'page', category: tPages },
     { title: 'Guestbook', description: 'Leave a note', url: '/guestbook', type: 'page', category: tPages },
     { title: 'Contact', description: 'Get in touch', url: '/contact', type: 'page', category: tPages },
     { title: 'Dashboard', description: 'View real-time developer telemetry', url: '/dashboard', type: 'page', category: tPages },
-    { title: 'Now', description: 'What I\'m focused on right now', url: '/now', type: 'page', category: tPages },
+    { title: 'Now', description: "What I'm focused on right now", url: '/now', type: 'page', category: tPages },
     { title: 'Uses', description: 'Hardware and software I use daily', url: '/uses', type: 'page', category: tPages },
     { title: 'AI Assistant', description: 'Talk to my Gemini-powered AI chatbot', url: '/chat', type: 'page', category: tPages },
-    { title: 'Admin Portal', description: 'Secure database management', url: '/admin', type: 'page', category: tPages },
     { title: 'Switch to Dark Mode', description: 'Change theme to dark', action: 'theme-dark', type: 'action', category: tActions },
     { title: 'Switch to Light Mode', description: 'Change theme to light', action: 'theme-light', type: 'action', category: tActions },
     { title: 'Switch to Catppuccin Theme', description: 'Soothing pastel theme', action: 'theme-catppuccin', type: 'action', category: tActions },
@@ -92,11 +92,6 @@
 
   let dynamicItems: PaletteItem[] = [];
   let fuse: Fuse<PaletteItem> | null = null;
-  
-  const overlay = palette?.querySelector('.palette-overlay');
-  const input = document.getElementById('palette-input') as HTMLInputElement;
-  const resultsList = document.getElementById('palette-results');
-  const trigger = document.getElementById('palette-trigger');
 
   const fuseOptions: any = {
     keys: [
@@ -116,6 +111,92 @@
     useExtendedSearch: true,
   };
 
+  /** CSP-safe recursive-descent arithmetic evaluator (+, -, *, /, %, parentheses). */
+  function evaluateArithmetic(expr: string): number | null {
+    const tokens = expr.match(/\d+(?:\.\d+)?|[+\-*/()%]/g);
+    if (!tokens || tokens.join('') !== expr.replace(/\s+/g, '')) return null;
+    let pos = 0;
+
+    function parseExpr(): number {
+      let left = parseTerm();
+      while (tokens![pos] === '+' || tokens![pos] === '-') {
+        const op = tokens![pos++];
+        const right = parseTerm();
+        left = op === '+' ? left + right : left - right;
+      }
+      return left;
+    }
+
+    function parseTerm(): number {
+      let left = parseFactor();
+      while (tokens![pos] === '*' || tokens![pos] === '/' || tokens![pos] === '%') {
+        const op = tokens![pos++];
+        const right = parseFactor();
+        if ((op === '/' || op === '%') && right === 0) return NaN;
+        left = op === '*' ? left * right : op === '/' ? left / right : left % right;
+      }
+      return left;
+    }
+
+    function parseFactor(): number {
+      const tok = tokens![pos];
+      if (tok === '+' || tok === '-') {
+        pos++;
+        return tok === '-' ? -parseFactor() : parseFactor();
+      }
+      if (tok === '(') {
+        pos++;
+        const val = parseExpr();
+        if (tokens![pos] !== ')') return NaN;
+        pos++;
+        return val;
+      }
+      if (tok !== undefined && /^\d+(?:\.\d+)?$/.test(tok)) {
+        pos++;
+        return Number(tok);
+      }
+      return NaN;
+    }
+
+    const result = parseExpr();
+    if (pos !== tokens.length || typeof result !== 'number' || !Number.isFinite(result)) {
+      return null;
+    }
+    return result;
+  }
+
+  function getDefaultTheme(): string {
+    if (typeof localStorage !== 'undefined' && localStorage.getItem('theme')) {
+      return localStorage.getItem('theme')!;
+    }
+    return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+  }
+
+  function syncThemeMeta(theme: string) {
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (!metaTheme) return;
+    const colors: Record<string, string> = {
+      light: '#f8fafc',
+      dark: '#0f172a',
+      catppuccin: '#24273a',
+      tokyonight: '#1a1b26',
+      gruvbox: '#282828',
+      nord: '#2e3440',
+    };
+    metaTheme.setAttribute('content', colors[theme] || '#0f172a');
+  }
+
+  function getElements() {
+    const palette = document.getElementById('command-palette');
+    return {
+      palette,
+      overlay: palette?.querySelector('.palette-overlay') ?? null,
+      input: document.getElementById('palette-input') as HTMLInputElement | null,
+      resultsList: document.getElementById('palette-results'),
+      trigger: document.getElementById('palette-trigger'),
+    };
+  }
+
   async function loadIndex() {
     try {
       const res = await fetch('/search.json');
@@ -124,36 +205,93 @@
         ...item,
         category: item.type === 'project' ? 'Projects' : 'Blog'
       }));
-      
       const allItems = [...staticActions, ...dynamicItems];
       fuse = new Fuse(allItems, fuseOptions);
-      
       renderResults(allItems);
-    } catch (e) {
+    } catch {
       fuse = new Fuse(staticActions, fuseOptions);
       renderResults(staticActions);
     }
   }
 
   function togglePalette(show: boolean) {
+    const { palette, input, trigger } = getElements();
+    if (!palette) return;
+
     if (show) {
-      palette?.classList.add('open');
-      palette?.setAttribute('aria-hidden', 'false');
+      palette.classList.add('open');
+      palette.setAttribute('aria-hidden', 'false');
+      palette.removeAttribute('inert');
       requestAnimationFrame(() => {
         setTimeout(() => input?.focus(), 50);
       });
       document.body.style.overflow = 'hidden';
-      if (!fuse) loadIndex();
+      if (!fuse) {
+        loadIndex();
+      } else {
+        renderResults([...staticActions, ...dynamicItems]);
+      }
     } else {
-      palette?.classList.remove('open');
-      palette?.setAttribute('aria-hidden', 'true');
+      const active = document.activeElement;
+      if (active instanceof HTMLElement && palette.contains(active)) {
+        if (trigger instanceof HTMLElement) {
+          trigger.focus();
+        } else {
+          active.blur();
+        }
+      }
+      palette.classList.remove('open');
+      palette.setAttribute('aria-hidden', 'true');
+      palette.setAttribute('inert', '');
       document.body.style.overflow = '';
       if (input) input.value = '';
       renderResults([...staticActions, ...dynamicItems]);
     }
   }
 
+  function getIcon(type: string, action?: string) {
+    if (type === 'action' && action?.startsWith('copy-calc:')) {
+      return '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>';
+    }
+    switch (type) {
+      case 'action': return '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>';
+      case 'page': return '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>';
+      case 'project': return '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>';
+      case 'blog': return '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>';
+      default: return '•';
+    }
+  }
+
+  function handleAction(action: string) {
+    if (action.startsWith('copy-calc:')) {
+      const valToCopy = action.replace('copy-calc:', '');
+      navigator.clipboard.writeText(valToCopy).catch(() => {});
+      // @ts-ignore
+      if (window.playSynthSound) window.playSynthSound('click');
+      togglePalette(false);
+      return;
+    }
+    togglePalette(false);
+
+    if (action.startsWith('theme-')) {
+      const theme = action.replace('theme-', '');
+      document.documentElement.setAttribute('data-theme', theme);
+      localStorage.setItem('theme', theme);
+      syncThemeMeta(theme);
+      window.dispatchEvent(new CustomEvent('theme-updated', { detail: { theme } }));
+      return;
+    }
+
+    if (action === 'resume-download') {
+      const link = document.createElement('a');
+      link.href = '/resume.pdf';
+      link.download = 'Manthan_Ankolekar_Resume.pdf';
+      link.click();
+    }
+  }
+
   function renderResults(items: PaletteItem[], searchQuery?: string) {
+    const { resultsList } = getElements();
     if (!resultsList) return;
 
     if (items.length === 0) {
@@ -166,7 +304,7 @@
               <path d="M8 8h6"/>
             </svg>
           </div>
-          <p>${tNoResults}${searchQuery ? ` for "<strong>${searchQuery}</strong>"` : ''}</p>
+          <p>${tNoResults}${searchQuery ? ` for "<strong>${escapeHtml(searchQuery)}</strong>"` : ''}</p>
         </div>
       `;
       return;
@@ -181,21 +319,21 @@
 
     let html = '';
     const categories = ['Calculations', tActions, tPages, 'Projects', 'Blog'];
-    
+
     categories.forEach(cat => {
       if (grouped[cat]) {
-        html += `<div class="palette-category">${cat}</div>`;
+        html += `<div class="palette-category">${escapeHtml(cat)}</div>`;
         grouped[cat].forEach((item) => {
           const isAction = item.type === 'action';
-          const link = isAction ? '#' : item.url;
+          const link = isAction ? '#' : (item.url || '#');
           const icon = getIcon(item.type, item.action);
-          
+
           html += `
-            <a href="${link}" class="palette-item" data-action="${item.action || ''}" data-type="${item.type}">
+            <a href="${escapeHtml(link)}" class="palette-item" data-action="${escapeHtml(item.action || '')}" data-type="${escapeHtml(item.type)}">
               <div class="item-icon">${icon}</div>
               <div class="item-content">
-                <div class="item-title">${item.title}</div>
-                <div class="item-desc">${item.description}</div>
+                <div class="item-title">${escapeHtml(item.title)}</div>
+                <div class="item-desc">${escapeHtml(item.description)}</div>
               </div>
               <div class="item-shortcut">↵</div>
             </a>
@@ -212,6 +350,8 @@
         if (action) {
           e.preventDefault();
           handleAction(action);
+        } else {
+          togglePalette(false);
         }
       });
     });
@@ -226,158 +366,111 @@
       });
 
       el.addEventListener('mouseleave', () => {
-        const currentActiveTheme = localStorage.getItem('theme') || 'dark';
-        document.documentElement.setAttribute('data-theme', currentActiveTheme);
+        document.documentElement.setAttribute('data-theme', getDefaultTheme());
       });
     });
   }
 
-  function getIcon(type: string, action?: string) {
-    if (type === 'action' && action?.startsWith('copy-calc:')) {
-      return '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="16" x2="16" y1="14" y2="18"/><path d="M16 10h.01"/><path d="M12 10h.01"/><path d="M8 10h.01"/><path d="M12 14h.01"/><path d="M8 14h.01"/><path d="M12 18h.01"/><path d="M8 18h.01"/></svg>';
-    }
-    switch(type) {
-      case 'action': return '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8"/><path d="M21 3v5h-5"/></svg>';
-      case 'page': return '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14.5 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V7.5L14.5 2z"/><polyline points="14 2 14 8 20 8"/></svg>';
-      case 'project': return '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m7 15 5 5 5-5"/><path d="m7 9 5-5 5 5"/></svg>';
-      case 'blog': return '<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2z"/></svg>';
-      default: return '•';
-    }
-  }
+  function initCommandPalette() {
+    const { palette, overlay, input, trigger } = getElements();
+    if (!palette || palette.dataset.bound === 'true') return;
+    palette.dataset.bound = 'true';
 
-  function handleAction(action: string) {
-    if (action.startsWith('copy-calc:')) {
-      const valToCopy = action.replace('copy-calc:', '');
-      navigator.clipboard.writeText(valToCopy).catch(() => {});
-      // Play pop synthesized sound
-      // @ts-ignore
-      if (window.playSynthSound) {
-        // @ts-ignore
-        window.playSynthSound('click');
+    input?.addEventListener('input', (e) => {
+      const val = (e.target as HTMLInputElement).value.trim();
+      if (!val) {
+        renderResults([...staticActions, ...dynamicItems]);
+        return;
       }
-      togglePalette(false);
-      return;
-    }
-    togglePalette(false);
-    switch(action) {
-      case 'theme-dark':
-        document.documentElement.setAttribute('data-theme', 'dark');
-        localStorage.setItem('theme', 'dark');
-        break;
-      case 'theme-light':
-        document.documentElement.setAttribute('data-theme', 'light');
-        localStorage.setItem('theme', 'light');
-        break;
-      case 'theme-catppuccin':
-        document.documentElement.setAttribute('data-theme', 'catppuccin');
-        localStorage.setItem('theme', 'catppuccin');
-        break;
-      case 'theme-tokyonight':
-        document.documentElement.setAttribute('data-theme', 'tokyonight');
-        localStorage.setItem('theme', 'tokyonight');
-        break;
-      case 'theme-gruvbox':
-        document.documentElement.setAttribute('data-theme', 'gruvbox');
-        localStorage.setItem('theme', 'gruvbox');
-        break;
-      case 'theme-nord':
-        document.documentElement.setAttribute('data-theme', 'nord');
-        localStorage.setItem('theme', 'nord');
-        break;
-      case 'resume-download':
-        const link = document.createElement('a');
-        link.href = '/resume.pdf';
-        link.download = 'Manthan_Ankolekar_Resume.pdf';
-        link.click();
-        break;
-      case 'toggle-lang':
-        const currentLang = localStorage.getItem('preferred-lang') || 'en';
-        const newLang = currentLang === 'en' ? 'hi' : 'en';
-        localStorage.setItem('preferred-lang', newLang);
-        
-        const currentPath = window.location.pathname;
-        const pathWithoutLang = currentPath.startsWith('/hi') 
-          ? currentPath.slice(3) || '/'
-          : currentPath;
-        const newPath = newLang === 'en' ? pathWithoutLang : `/hi${pathWithoutLang === '/' ? '' : pathWithoutLang}`;
-        window.location.href = newPath;
-        break;
-    }
-  }
 
-  window.addEventListener('keydown', (e) => {
-    if ((e.metaKey || e.ctrlKey) && e.key === 'k') {
-      e.preventDefault();
-      togglePalette(true);
-    }
-    if (e.key === '/' && !palette?.classList.contains('open') && document.activeElement?.tagName !== 'INPUT') {
-      e.preventDefault();
-      togglePalette(true);
-    }
+      let results = fuse?.search(val).map(r => r.item) || [];
 
-    if (!palette?.classList.contains('open')) return;
-
-    if (e.key === 'Escape') togglePalette(false);
-
-    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
-      e.preventDefault();
-      const items = Array.from(resultsList?.querySelectorAll('.palette-item') || []);
-      if (items.length === 0) return;
-
-      const current = document.activeElement as HTMLElement;
-      let nextIndex = 0;
-
-      if (items.includes(current as any)) {
-        const currentIndex = items.indexOf(current as any);
-        nextIndex = e.key === 'ArrowDown' 
-          ? (currentIndex + 1) % items.length 
-          : (currentIndex - 1 + items.length) % items.length;
-      } else {
-        nextIndex = e.key === 'ArrowDown' ? 0 : items.length - 1;
-      }
-      (items[nextIndex] as HTMLElement).focus();
-    }
-  });
-
-  input?.addEventListener('input', (e) => {
-    const val = (e.target as HTMLInputElement).value.trim();
-    if (!val) {
-      renderResults([...staticActions, ...dynamicItems]);
-      return;
-    }
-    
-    let results = fuse?.search(val).map(r => r.item) || [];
-    
-    // Check for math evaluation (digits and math operators)
-    try {
       if (/^[0-9+\-*/().\s%]+$/.test(val) && /[0-9]/.test(val) && /[+\-*/%]/.test(val)) {
-        if (!/\*\*|\/\/|--|\+\+|\.\./.test(val)) {
-          const result = new Function(`return (${val})`)();
-          if (typeof result === 'number' && !isNaN(result) && isFinite(result)) {
-            const mathItem: PaletteItem = {
-              title: `Result: ${result}`,
-              description: `Press Enter to copy result (${result}) to clipboard`,
-              action: `copy-calc:${result}`,
-              type: 'action',
-              category: 'Calculations'
-            };
-            results = [mathItem, ...results];
-          }
+        const calcResult = evaluateArithmetic(val);
+        if (calcResult !== null) {
+          const mathItem: PaletteItem = {
+            title: `Result: ${calcResult}`,
+            description: `Press Enter to copy result (${calcResult}) to clipboard`,
+            action: `copy-calc:${calcResult}`,
+            type: 'action',
+            category: 'Calculations'
+          };
+          results = [mathItem, ...results];
         }
       }
-    } catch (e) {
-      // Ignore partial/invalid math evaluation states
+
+      renderResults(results, val);
+    });
+
+    overlay?.addEventListener('click', () => togglePalette(false));
+    trigger?.addEventListener('click', () => togglePalette(true));
+
+    if (palette.classList.contains('open')) {
+      togglePalette(false);
     }
-    
-    renderResults(results, val);
-  });
+  }
 
-  overlay?.addEventListener('click', () => togglePalette(false));
-  trigger?.addEventListener('click', () => togglePalette(true));
+  if (!(window as any).__commandPaletteGlobalBound) {
+    (window as any).__commandPaletteGlobalBound = true;
+    window.addEventListener('keydown', (e) => {
+      const { palette, resultsList } = getElements();
+      if (!palette) return;
 
-  document.addEventListener('astro:after-swap', () => {
-    if (palette?.classList.contains('open')) togglePalette(false);
-  });
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
+        e.preventDefault();
+        togglePalette(!palette.classList.contains('open'));
+        return;
+      }
+
+      const active = document.activeElement as HTMLElement | null;
+      const isEditing =
+        active?.tagName === 'INPUT' ||
+        active?.tagName === 'TEXTAREA' ||
+        active?.tagName === 'SELECT' ||
+        active?.isContentEditable;
+
+      if (
+        e.key === '/' &&
+        !palette.classList.contains('open') &&
+        !isEditing &&
+        !document.getElementById('q')
+      ) {
+        e.preventDefault();
+        togglePalette(true);
+        return;
+      }
+
+      if (!palette.classList.contains('open')) return;
+
+      if (e.key === 'Escape') {
+        togglePalette(false);
+        return;
+      }
+
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+        e.preventDefault();
+        const items = Array.from(resultsList?.querySelectorAll('.palette-item') || []);
+        if (items.length === 0) return;
+
+        const current = document.activeElement as HTMLElement;
+        let nextIndex = 0;
+
+        if (items.includes(current)) {
+          const currentIndex = items.indexOf(current);
+          nextIndex =
+            e.key === 'ArrowDown'
+              ? (currentIndex + 1) % items.length
+              : (currentIndex - 1 + items.length) % items.length;
+        } else {
+          nextIndex = e.key === 'ArrowDown' ? 0 : items.length - 1;
+        }
+        (items[nextIndex] as HTMLElement).focus();
+      }
+    });
+  }
+
+  initCommandPalette();
+  document.addEventListener('astro:after-swap', initCommandPalette);
 </script>
 
 <style>

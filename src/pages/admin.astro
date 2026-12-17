@@ -2,35 +2,64 @@
 export const prerender = false;
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { db, Guestbook, Subscribers, AMAQuestions, desc } from 'astro:db';
+import {
+  ADMIN_COOKIE_NAME,
+  getAdminCsrfToken,
+  isAdminConfigured,
+  isSameOriginRequest,
+  setAdminSessionCookie,
+  verifyAdminPassword,
+  verifyAdminSessionCookie,
+} from '../lib/admin-auth';
+import { checkRateLimit, getClientIp } from '../lib/rate-limit';
 
-const adminPassword = import.meta.env.ADMIN_PASSWORD || 'admin123';
-const cookies = Astro.cookies;
-let hasSession = cookies.get('admin_session')?.value === adminPassword;
+Astro.response.headers.set('Cache-Control', 'no-store');
+
+const configured = isAdminConfigured();
+let hasSession = configured && verifyAdminSessionCookie(Astro.cookies);
 let error = '';
 
-// Handle logout
-if (Astro.url.searchParams.has('logout')) {
-  Astro.cookies.delete('admin_session', { path: '/' });
+// Handle logout via POST or explicit query param
+if (Astro.url.searchParams.has('logout') || (Astro.request.method === 'POST' && Astro.url.searchParams.get('action') === 'logout')) {
+  Astro.cookies.delete(ADMIN_COOKIE_NAME, { path: '/' });
   return Astro.redirect('/admin');
 }
 
 // Handle login
 if (Astro.request.method === 'POST') {
-  try {
-    const data = await Astro.request.formData();
-    const passcode = data.get('passcode')?.toString();
-    
-    if (passcode === adminPassword) {
-      Astro.cookies.set('admin_session', adminPassword, { path: '/', httpOnly: true, secure: true });
-      hasSession = true;
-      return Astro.redirect('/admin');
+  if (!configured) {
+    error = 'Admin authentication is disabled because ADMIN_PASSWORD is not configured.';
+  } else if (!isSameOriginRequest(Astro.request, Astro.url)) {
+    error = 'Invalid request origin.';
+  } else {
+    const ip = getClientIp(Astro.request);
+    const limit = checkRateLimit(`admin-login:${ip}`, 10, 15 * 60_000);
+    if (!limit.allowed) {
+      error = `Too many login attempts. Please retry in ${limit.retryAfterSec} seconds.`;
     } else {
-      error = 'Invalid passcode. Please try again.';
+      try {
+        const data = await Astro.request.formData();
+        const action = data.get('action')?.toString();
+        if (action === 'logout') {
+          Astro.cookies.delete(ADMIN_COOKIE_NAME, { path: '/' });
+          return Astro.redirect('/admin');
+        }
+        const passcode = data.get('passcode')?.toString();
+
+        if (verifyAdminPassword(passcode)) {
+          setAdminSessionCookie(Astro.cookies, Astro.url);
+          return Astro.redirect('/admin');
+        } else {
+          error = 'Invalid passcode. Please try again.';
+        }
+      } catch {
+        error = 'Something went wrong.';
+      }
     }
-  } catch (e) {
-    error = 'Something went wrong.';
   }
 }
+
+const csrfToken = hasSession ? getAdminCsrfToken(Astro.cookies) || '' : '';
 
 // Only fetch DB details if logged in
 let entries: any[] = [];
@@ -48,7 +77,7 @@ if (hasSession) {
 }
 ---
 
-<BaseLayout title="Admin Portal | Manthan Ankolekar" description="Secure database administration panel.">
+<BaseLayout title="Admin Portal | Manthan Ankolekar" description="Secure database administration panel." noindex={true}>
   <section class="section admin-hero">
     <div class="container">
       <h1 class="section-title">Admin Dashboard</h1>
@@ -67,23 +96,31 @@ if (hasSession) {
         </div>
         
         <form class="form" method="POST">
+          {!configured && (
+            <div class="error-banner">
+              Admin authentication is unavailable because <code>ADMIN_PASSWORD</code> is not set in the server environment.
+            </div>
+          )}
           {error && <div class="error-banner">{error}</div>}
           <div class="field">
             <label for="passcode">Administrative Password</label>
-            <input id="passcode" name="passcode" type="password" required placeholder="••••••••" autofocus />
+            <input id="passcode" name="passcode" type="password" required disabled={!configured} placeholder="••••••••" autofocus />
           </div>
-          <button class="btn btn-primary btn-magnetic" type="submit">Unlock Console</button>
+          <button class="btn btn-primary btn-magnetic" type="submit" disabled={!configured}>Unlock Console</button>
         </form>
       </div>
     ) : (
       <!-- Admin Workspace -->
-      <div class="admin-workspace">
+      <div class="admin-workspace" data-csrf={csrfToken}>
         <div class="workspace-header">
           <div class="session-info">
             <span class="active-badge"></span>
             <span>Console Session Decrypted</span>
           </div>
-          <a href="?logout" class="btn-logout">Lock Session</a>
+          <form method="POST">
+            <input type="hidden" name="action" value="logout" />
+            <button type="submit" class="btn-logout">Lock Session</button>
+          </form>
         </div>
 
         <div class="workspace-tabs">
@@ -180,11 +217,15 @@ if (hasSession) {
 {hasSession && (
   <script>
     function initAdmin() {
+      const workspace = document.querySelector('.admin-workspace') as HTMLElement | null;
+      const csrfToken = workspace?.dataset.csrf || '';
       const tabBtns = document.querySelectorAll('.tab-btn');
       const tabPanels = document.querySelectorAll('.tab-panel');
 
       // Handle Tabs
       tabBtns.forEach(btn => {
+        if ((btn as HTMLElement).dataset.tabBound === 'true') return;
+        (btn as HTMLElement).dataset.tabBound = 'true';
         btn.addEventListener('click', () => {
           tabBtns.forEach(b => b.classList.remove('active'));
           tabPanels.forEach(p => p.classList.remove('active'));
@@ -199,6 +240,8 @@ if (hasSession) {
       // Handle AJAX deletion of guestbook items
       const deleteBtns = document.querySelectorAll('.btn-delete');
       deleteBtns.forEach(btn => {
+        if ((btn as HTMLElement).dataset.delBound === 'true') return;
+        (btn as HTMLElement).dataset.delBound = 'true';
         btn.addEventListener('click', async () => {
           const id = btn.getAttribute('data-id');
           if (!id) return;
@@ -214,7 +257,10 @@ if (hasSession) {
           try {
             const res = await fetch('/api/admin/delete-guestbook', {
               method: 'POST',
-              headers: { 'Content-Type': 'application/json' },
+              headers: {
+                'Content-Type': 'application/json',
+                'X-CSRF-Token': csrfToken,
+              },
               body: JSON.stringify({ id }),
             });
 
@@ -231,7 +277,7 @@ if (hasSession) {
               button.disabled = false;
               button.innerHTML = `<svg xmlns="http://www.w3.org/2000/svg" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 6h18"/><path d="M19 6v14c0 1-1 2-2 2H7c-1 0-2-1-2-2V6"/><path d="M8 6V4c0-1 1-2 2-2h4c1 0 2 1 2 2v2"/><line x1="10" x2="10" y1="11" y2="17"/><line x1="14" x2="14" y1="11" y2="17"/></svg> Delete`;
             }
-          } catch (err) {
+          } catch {
             alert('Failed to connect to delete endpoint.');
             button.disabled = false;
           }
@@ -239,10 +285,7 @@ if (hasSession) {
       });
     }
 
-    // Run on initial load
     initAdmin();
-
-    // Run on Astro View Transition swap
     document.addEventListener('astro:after-swap', initAdmin);
   </script>
 )}
@@ -373,6 +416,8 @@ if (hasSession) {
   }
 
   .btn-logout {
+    font-family: inherit;
+    cursor: pointer;
     font-size: 0.82rem;
     font-weight: 700;
     color: #ef4444;

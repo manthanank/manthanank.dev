@@ -19,10 +19,16 @@ html[data-theme="light"] {
   --color-bg-alt: #f1f5f9;
   --color-bg-card: #ffffff;
   --color-text: #1e293b;
-  --color-text-muted: #64748b;
+  --color-text-muted: #475569;
   --color-border: #e2e8f0;
   --color-header-bg: rgba(248, 250, 252, 0.85);
   --color-bg-rgb: 248, 250, 252;
+  --color-primary: #0369a1;
+  --color-primary-dark: #075985;
+  --color-accent: #6d28d9;
+  --color-accent-light: #6d28d9;
+  --color-gradient-start: #0284c7;
+  --color-gradient-end: #7c3aed;
 }
 
 /* Dark Theme */
@@ -35,6 +41,12 @@ html[data-theme="dark"] {
   --color-border: #334155;
   --color-header-bg: rgba(15, 23, 42, 0.85);
   --color-bg-rgb: 15, 23, 42;
+  --color-primary: #00d4ff;
+  --color-primary-dark: #0099cc;
+  --color-accent: #7c3aed;
+  --color-accent-light: #a78bfa;
+  --color-gradient-start: #00d4ff;
+  --color-gradient-end: #7c3aed;
 }
 
 /* Catppuccin Theme */
@@ -93,8 +105,8 @@ html[data-theme="nord"] {
   --color-bg: #2e3440;
   --color-bg-alt: #242933;
   --color-bg-card: #3b4252;
-  --color-text: #d8dee9;
-  --color-text-muted: #4c566a;
+  --color-text: #eceff4;
+  --color-text-muted: #aeb7c8;
   --color-border: #434c5e;
   --color-header-bg: rgba(46, 52, 64, 0.85);
   --color-bg-rgb: 46, 52, 64;
@@ -248,24 +260,6 @@ ul {
   background: var(--color-primary);
   color: var(--color-bg);
   transform: translateY(-2px);
-}
-
-/* ===== Scrollbar ===== */
-::-webkit-scrollbar {
-  width: 8px;
-}
-
-::-webkit-scrollbar-track {
-  background: var(--color-bg);
-}
-
-::-webkit-scrollbar-thumb {
-  background: var(--color-border);
-  border-radius: 4px;
-}
-
-::-webkit-scrollbar-thumb:hover {
-  background: var(--color-primary-dark);
 }
 
 /* ===== Animations ===== */

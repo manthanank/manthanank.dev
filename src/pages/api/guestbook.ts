@@ -1,65 +1,54 @@
-export const prerender = false;
-import { db, Guestbook as GuestbookTable } from 'astro:db';
 import type { APIRoute } from 'astro';
+import { jsonResponse } from '../../lib/api-utils';
+import { createGuestbookEntry, validateGuestbookInput } from '../../lib/guestbook';
+import { checkRateLimit, getClientIp } from '../../lib/rate-limit';
+
+export const prerender = false;
 
 export const POST: APIRoute = async ({ request }) => {
   try {
-    const body = await request.json();
-    const { name, email, message, 'bot-field': botField } = body;
-
-    // Honeypot check
-    if (botField) {
-      return new Response(JSON.stringify({ error: 'Bot detected' }), { status: 400 });
+    const ip = getClientIp(request);
+    const limit = checkRateLimit(`guestbook-post:${ip}`, 5, 60_000);
+    if (!limit.allowed) {
+      return jsonResponse(
+        { error: 'Too many submissions. Please wait a minute and try again.' },
+        429,
+        { 'Retry-After': String(limit.retryAfterSec) }
+      );
     }
 
-    if (!name || !message) {
-      return new Response(JSON.stringify({ error: 'Name and message are required.' }), { status: 400 });
+    const body = await request.json().catch(() => null);
+    if (!body || typeof body !== 'object') {
+      return jsonResponse({ error: 'Invalid request body.' }, 400);
     }
 
-    const id = crypto.randomUUID();
-    const createdAt = new Date();
-
-    // Insert into Astro DB
-    await db.insert(GuestbookTable).values({
-      id,
-      name,
-      email: email || null,
-      message,
-      createdAt,
+    const validation = validateGuestbookInput({
+      name: body.name,
+      email: body.email,
+      message: body.message,
+      botField: body['bot-field'],
     });
 
-    // Send email notification via Resend
-    try {
-      const resendApiKey = import.meta.env.RESEND_API_KEY;
-      if (resendApiKey) {
-        const { Resend } = await import('resend');
-        const resend = new Resend(resendApiKey);
-        await resend.emails.send({
-          from: 'Guestbook <hello@manthanank.dev>',
-          to: 'manthan.ank46@gmail.com', // Admin email
-          subject: `New Guestbook Entry from ${name}`,
-          text: `Name: ${name}\nEmail: ${email || 'N/A'}\nMessage: ${message}`,
-        });
-      }
-    } catch (emailErr) {
-      console.warn('Failed to send notification email', emailErr);
+    if (!validation.ok) {
+      return jsonResponse({ error: validation.error }, validation.status);
     }
 
-    return new Response(JSON.stringify({
-      success: true,
-      entry: {
-        id,
-        name,
-        email,
-        message,
-        createdAt: createdAt.toISOString()
-      }
-    }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    await createGuestbookEntry(validation.data);
+
+    return jsonResponse(
+      {
+        success: true,
+        entry: {
+          id: validation.data.id,
+          name: validation.data.name,
+          message: validation.data.message,
+          createdAt: validation.data.createdAt.toISOString(),
+        },
+      },
+      200
+    );
   } catch (e) {
-    console.error(e);
-    return new Response(JSON.stringify({ error: 'Internal Server Error' }), { status: 500 });
+    console.error('Guestbook POST error:', e);
+    return jsonResponse({ error: 'Internal Server Error' }, 500);
   }
 };

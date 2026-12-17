@@ -3,33 +3,31 @@ import BaseLayout from '../../layouts/BaseLayout.astro';
 import BlogCard from '../../components/BlogCard.astro';
 import { getCollection } from 'astro:content';
 import { db, PageViews, PageLikes } from 'astro:db';
+import { setPublicCdnCache } from '../../lib/api-utils';
+import { fetchDevtoArticles } from '../../lib/external';
+import { dedupeTagsCaseInsensitive } from '../../lib/slugs';
+
+setPublicCdnCache(Astro.response, 300, 3600);
 
 const DEVTO_USERNAME = 'manthanank';
 
 // Get local posts with reading time
 const localPosts = await getCollection('blog', ({ data }) => !data.draft);
 
-// Get Dev.to posts
-let devtoPosts = [];
-try {
-  const res = await fetch(`https://dev.to/api/articles?username=${DEVTO_USERNAME}`);
-  if (res.ok) {
-    const data = await res.json();
-    devtoPosts = data.map((article: any) => ({
-      data: {
-        title: article.title,
-        description: article.description,
-        pubDate: new Date(article.published_at),
-        tags: article.tag_list,
-      },
-      url: article.url,
-      isExternal: true,
-      readingTime: article.reading_time_minutes || undefined
-    }));
-  }
-} catch (e) {
-  console.warn('Failed to fetch posts from Dev.to');
-}
+// Get Dev.to posts (paginate beyond the default 30-article limit)
+const devtoArticles = await fetchDevtoArticles(DEVTO_USERNAME, 1000);
+const devtoPosts = devtoArticles.map((article) => ({
+  data: {
+    title: article.title,
+    description: article.description,
+    pubDate: new Date(article.published_at),
+    tags: article.tag_list,
+  },
+  url: article.url,
+  slug: undefined as string | undefined,
+  isExternal: true,
+  readingTime: article.reading_time_minutes || undefined,
+}));
 
 // Calculate reading time for local posts
 function calculateReadingTime(body: string | undefined): number {
@@ -50,7 +48,7 @@ const posts = [
   ...devtoPosts
 ].sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
 
-const allTags = Array.from(new Set(posts.flatMap(p => p.data.tags || []))).sort();
+const allTags = dedupeTagsCaseInsensitive(posts.flatMap((p) => p.data.tags || []));
 
 const allViews = await db.select().from(PageViews);
 const allLikes = await db.select().from(PageLikes);

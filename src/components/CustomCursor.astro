@@ -5,56 +5,77 @@
 <div class="cursor-outline"></div>
 
 <script>
-  function initCursor() {
-    // Disable on touch devices
-    if (window.matchMedia("(any-hover: none)").matches) return;
+  let cursorDot: HTMLElement | null = null;
+  let cursorOutline: HTMLElement | null = null;
+  let posX = 0;
+  let posY = 0;
+  let mouseX = 0;
+  let mouseY = 0;
+  let rafId: number | null = null;
 
-    const dot = document.querySelector('.cursor-dot') as HTMLElement;
-    const outline = document.querySelector('.cursor-outline') as HTMLElement;
-
-    if (!dot || !outline) return;
-
-    let posX = 0, posY = 0;
-    let mouseX = 0, mouseY = 0;
-
-    // Follow mouse
-    window.addEventListener("mousemove", (e) => {
-      mouseX = e.clientX;
-      mouseY = e.clientY;
-      
-      dot.style.transform = `translate3d(${mouseX}px, ${mouseY}px, 0)`;
-    });
-
-    // Spring animation for outline
-    function animate() {
-      posX += (mouseX - posX) * 0.15;
-      posY += (mouseY - posY) * 0.15;
-
-      outline.style.transform = `translate3d(${posX}px, ${posY}px, 0)`;
-
-      requestAnimationFrame(animate);
-    }
-    animate();
-
-    // Hover effects
-    const interactiveElements = document.querySelectorAll('a, button, .btn, .project-card, .blog-card');
-    
-    interactiveElements.forEach((el) => {
-      el.addEventListener('mouseenter', () => {
-        outline.classList.add('hover');
-        dot.classList.add('hover');
-      });
-      el.addEventListener('mouseleave', () => {
-        outline.classList.remove('hover');
-        dot.classList.remove('hover');
-      });
-    });
+  function shouldDisableCustomCursor(): boolean {
+    return (
+      window.matchMedia('(any-hover: none)').matches ||
+      window.matchMedia('(prefers-reduced-motion: reduce)').matches
+    );
   }
 
-  // Run on load
-  initCursor();
+  function animateCursor() {
+    if (shouldDisableCustomCursor() || !cursorOutline) {
+      rafId = null;
+      return;
+    }
 
-  // Run after view transitions
+    posX += (mouseX - posX) * 0.15;
+    posY += (mouseY - posY) * 0.15;
+    cursorOutline.style.transform = `translate3d(${posX}px, ${posY}px, 0)`;
+
+    rafId = requestAnimationFrame(animateCursor);
+  }
+
+  function initCursor() {
+    if (shouldDisableCustomCursor()) return;
+
+    cursorDot = document.querySelector('.cursor-dot');
+    cursorOutline = document.querySelector('.cursor-outline');
+    if (!cursorDot || !cursorOutline) return;
+
+    const interactiveElements = document.querySelectorAll('a, button, .btn, .project-card, .blog-card');
+    interactiveElements.forEach((el) => {
+      if ((el as HTMLElement).dataset.cursorBound === 'true') return;
+      (el as HTMLElement).dataset.cursorBound = 'true';
+
+      el.addEventListener('mouseenter', () => {
+        cursorOutline?.classList.add('hover');
+        cursorDot?.classList.add('hover');
+      });
+      el.addEventListener('mouseleave', () => {
+        cursorOutline?.classList.remove('hover');
+        cursorDot?.classList.remove('hover');
+      });
+    });
+
+    if (!(window as any).__customCursorMouseBound) {
+      (window as any).__customCursorMouseBound = true;
+      window.addEventListener(
+        'mousemove',
+        (e) => {
+          mouseX = e.clientX;
+          mouseY = e.clientY;
+          if (cursorDot) {
+            cursorDot.style.transform = `translate3d(${mouseX}px, ${mouseY}px, 0)`;
+          }
+        },
+        { passive: true }
+      );
+    }
+
+    if (rafId === null) {
+      rafId = requestAnimationFrame(animateCursor);
+    }
+  }
+
+  initCursor();
   document.addEventListener('astro:after-swap', initCursor);
 </script>
 
@@ -98,14 +119,16 @@
     border-color: var(--color-primary);
   }
 
-  /* Hide real cursor on desktop */
-  @media (any-hover: hover) {
-    * {
-      cursor: none !important;
+  @media (any-hover: hover) and (prefers-reduced-motion: no-preference) {
+    a, button, .btn, .project-card, .blog-card {
+      cursor: none;
     }
-    
-    a, button, .btn {
-      cursor: none !important;
+  }
+
+  @media (prefers-reduced-motion: reduce), (any-hover: none) {
+    .cursor-dot,
+    .cursor-outline {
+      display: none !important;
     }
   }
 </style>

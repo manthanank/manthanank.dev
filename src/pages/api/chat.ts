@@ -1,5 +1,7 @@
 export const prerender = false;
 import type { APIRoute } from 'astro';
+import { jsonResponse } from '../../lib/api-utils';
+import { checkRateLimit, getClientIp } from '../../lib/rate-limit';
 
 const SYSTEM_INSTRUCTION = `You are "Manthan's AI Portfolio Assistant", a helpful, friendly, and highly professional AI representative for Manthan Ankolekar. 
 Your goal is to answer questions from recruiters, fellow developers, and site visitors about Manthan's background, projects, skills, and availability.
@@ -61,68 +63,93 @@ TONE GUIDELINES:
 - Keep replies brief (under 3-4 sentences unless explicitly asked for detail). Add markdown formatting like bullet points or bold text where helpful.
 `;
 
+const MAX_MESSAGES = 20;
+const MAX_MESSAGE_LENGTH = 2000;
+
 export const POST: APIRoute = async ({ request }) => {
   try {
-    const body = await request.json();
-    const { messages } = body;
+    const ip = getClientIp(request);
+    const limit = checkRateLimit(`chat:${ip}`, 20, 60_000);
+    if (!limit.allowed) {
+      return jsonResponse(
+        { error: 'Too many requests. Please wait a moment and try again.' },
+        429,
+        { 'Retry-After': String(limit.retryAfterSec) }
+      );
+    }
 
-    if (!messages || !Array.isArray(messages)) {
-      return new Response(JSON.stringify({ error: 'Messages array is required.' }), { status: 400 });
+    const body = await request.json().catch(() => null);
+    const messages = body?.messages;
+
+    if (!Array.isArray(messages) || messages.length === 0) {
+      return jsonResponse({ error: 'Messages array is required.' }, 400);
+    }
+
+    const recentMessages = messages.slice(-MAX_MESSAGES);
+    const geminiContents: Array<{ role: 'user' | 'model'; parts: Array<{ text: string }> }> = [];
+
+    for (const m of recentMessages) {
+      if (!m || typeof m !== 'object' || typeof m.content !== 'string') {
+        return jsonResponse({ error: 'Invalid message format.' }, 400);
+      }
+      const trimmed = m.content.trim();
+      if (!trimmed || trimmed.length > MAX_MESSAGE_LENGTH) {
+        return jsonResponse(
+          { error: `Each message must be between 1 and ${MAX_MESSAGE_LENGTH} characters.` },
+          400
+        );
+      }
+      geminiContents.push({
+        role: m.role === 'assistant' ? 'model' : 'user',
+        parts: [{ text: trimmed }],
+      });
     }
 
     const geminiApiKey = import.meta.env.GEMINI_API_KEY;
     if (!geminiApiKey) {
       console.warn('GEMINI_API_KEY is not set. Returning demo response.');
-      // Fallback demo response if API key is not present
-      return new Response(JSON.stringify({
-        reply: "Hi! I'm Manthan's AI Portfolio Assistant. Currently, my API connection is offline, but I can tell you that Manthan is a Full-Stack Software Engineer working mostly in Next.js, Angular, Node.js and Python, and he is open to full-time roles and freelance projects. You can check out his projects on the /projects page, read his guestbook, or reach him directly at manthan.ank46@gmail.com!"
-      }), { status: 200 });
+      return jsonResponse({
+        reply:
+          "Hi! I'm Manthan's AI Portfolio Assistant. Currently, my API connection is offline, but I can tell you that Manthan is a Full-Stack Software Engineer working mostly in Next.js, Angular, Node.js and Python, and he is open to full-time roles and freelance projects. You can check out his projects on the /projects page, read his guestbook, or reach him directly at manthan.ank46@gmail.com!",
+      });
     }
 
-    // Standardize conversation history format for Gemini API
-    const geminiContents = messages.map((m: any) => ({
-      role: m.role === 'assistant' ? 'model' : 'user',
-      parts: [{ text: m.content }]
-    }));
+    const geminiUrl = 'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent';
 
-    // Call Gemini API
-    const geminiUrl = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${geminiApiKey}`;
-    
     const response = await fetch(geminiUrl, {
       method: 'POST',
       headers: {
-        'Content-Type': 'application/json'
+        'Content-Type': 'application/json',
+        'x-goog-api-key': geminiApiKey,
       },
+      signal: AbortSignal.timeout(15_000),
       body: JSON.stringify({
         contents: geminiContents,
         systemInstruction: {
-          parts: [{ text: SYSTEM_INSTRUCTION }]
+          parts: [{ text: SYSTEM_INSTRUCTION }],
         },
         generationConfig: {
           maxOutputTokens: 500,
-          temperature: 0.7
-        }
-      })
+          temperature: 0.7,
+        },
+      }),
     });
 
     if (!response.ok) {
       const errText = await response.text();
       console.error('Gemini API Error:', errText);
-      throw new Error('Failed to generate content from Gemini API');
+      return jsonResponse({ error: 'AI service temporarily unavailable.' }, 502);
     }
 
     const resJson = await response.json();
     const candidate = resJson.candidates?.[0];
-    const replyText = candidate?.content?.parts?.[0]?.text || "I'm sorry, I couldn't process that. Please try again.";
+    const replyText =
+      candidate?.content?.parts?.[0]?.text ||
+      "I'm sorry, I couldn't process that. Please try again.";
 
-    return new Response(JSON.stringify({ reply: replyText }), {
-      status: 200,
-      headers: {
-        'Content-Type': 'application/json'
-      }
-    });
-  } catch (error: any) {
+    return jsonResponse({ reply: replyText }, 200);
+  } catch (error) {
     console.error('Chat API Error:', error);
-    return new Response(JSON.stringify({ error: error.message || 'Internal Server Error' }), { status: 500 });
+    return jsonResponse({ error: 'Internal Server Error' }, 500);
   }
 };

@@ -1,6 +1,8 @@
 ---
+export const prerender = true;
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getCollection } from 'astro:content';
+import { toSeriesSlug } from '../../lib/slugs';
 
 const posts = await getCollection('blog', ({ data }) => !data.draft && !!data.series);
 
@@ -10,8 +12,6 @@ posts.forEach((p) => {
   if (!series) return;
   counts.set(series, (counts.get(series) ?? 0) + 1);
 });
-
-const toSlug = (name: string) => name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
 
 const seriesList = Array.from(counts.entries())
   .map(([name, count]) => ({ name, count }))
@@ -35,7 +35,7 @@ const seriesList = Array.from(counts.entries())
     ) : (
       <div class="series-grid">
         {seriesList.map((s) => (
-          <a class="series-card" href={`/series/${toSlug(s.name)}`}>
+          <a class="series-card" href={`/series/${toSeriesSlug(s.name)}`}>
             <div class="series-name">{s.name}</div>
             <div class="series-count">{s.count} post{s.count === 1 ? '' : 's'}</div>
           </a>

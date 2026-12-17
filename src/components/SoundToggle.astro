@@ -15,50 +15,41 @@
 <script>
   function setupSound() {
     const toggle = document.getElementById('sound-toggle');
-    
+
     const getSoundState = () => {
       if (typeof localStorage !== 'undefined') {
         return localStorage.getItem('sound-enabled') || 'disabled';
       }
-      return 'disabled'; // Default is disabled
+      return 'disabled';
     };
 
     const setSoundState = (state: string) => {
       document.documentElement.setAttribute('data-sound', state);
       localStorage.setItem('sound-enabled', state);
-      
+
       if (toggle) {
         toggle.setAttribute('aria-label', `Sound: ${state}. Click to toggle.`);
         toggle.setAttribute('title', `Sound Effects: ${state}`);
       }
     };
 
-    // Initial check
     setSoundState(getSoundState());
 
-    toggle?.addEventListener('click', (e) => {
+    if (!toggle || toggle.dataset.bound === 'true') return;
+    toggle.dataset.bound = 'true';
+
+    toggle.addEventListener('click', (e) => {
       e.stopPropagation();
       const current = document.documentElement.getAttribute('data-sound') || 'disabled';
       const newState = current === 'enabled' ? 'disabled' : 'enabled';
       setSoundState(newState);
 
-      // Play a quick test sound if enabled
       if (newState === 'enabled') {
-        try {
-          const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-          const osc = audioCtx.createOscillator();
-          const gain = audioCtx.createGain();
-          osc.connect(gain);
-          gain.connect(audioCtx.destination);
-          
-          osc.type = 'sine';
-          osc.frequency.setValueAtTime(600, audioCtx.currentTime);
-          gain.gain.setValueAtTime(0.08, audioCtx.currentTime);
-          gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.1);
-          
-          osc.start();
-          osc.stop(audioCtx.currentTime + 0.1);
-        } catch(err) {}
+        // @ts-ignore
+        if (window.playSynthSound) {
+          // @ts-ignore
+          window.playSynthSound('click');
+        }
       }
     });
   }

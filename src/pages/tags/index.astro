@@ -1,16 +1,21 @@
 ---
+export const prerender = true;
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import { getCollection } from 'astro:content';
 
 const blog = await getCollection('blog', ({ data }) => !data.draft);
 const projects = await getCollection('projects');
 
-const counts = new Map<string, { count: number; types: Set<string> }>();
+const counts = new Map<string, { display: string; count: number; types: Set<string> }>();
 
-function addTag(tag: string, type: 'Blog' | 'Projects') {
-  const key = tag.trim();
-  if (!key) return;
-  const existing = counts.get(key) ?? { count: 0, types: new Set<string>() };
+function addTag(rawTag: string, type: 'Blog' | 'Projects') {
+  const clean = rawTag.trim();
+  if (!clean) return;
+  const key = clean.toLowerCase();
+  const existing = counts.get(key) ?? { display: clean, count: 0, types: new Set<string>() };
+  if (existing.display === existing.display.toLowerCase() && clean !== clean.toLowerCase()) {
+    existing.display = clean;
+  }
   existing.count += 1;
   existing.types.add(type);
   counts.set(key, existing);
@@ -19,8 +24,8 @@ function addTag(tag: string, type: 'Blog' | 'Projects') {
 blog.forEach((p) => (p.data.tags || []).forEach((t) => addTag(t, 'Blog')));
 projects.forEach((p) => (p.data.tags || []).forEach((t) => addTag(t, 'Projects')));
 
-const tags = Array.from(counts.entries())
-  .map(([tag, meta]) => ({ tag, count: meta.count, types: Array.from(meta.types.values()) }))
+const tags = Array.from(counts.values())
+  .map((meta) => ({ tag: meta.display, count: meta.count, types: Array.from(meta.types.values()) }))
   .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
 ---
 

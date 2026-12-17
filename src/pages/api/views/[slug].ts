@@ -1,50 +1,55 @@
 export const prerender = false;
 import { db, PageViews, eq, sql } from 'astro:db';
 import type { APIRoute } from 'astro';
+import { jsonResponse } from '../../../lib/api-utils';
+import { checkRateLimit, getClientIp } from '../../../lib/rate-limit';
+import { isValidSlug } from '../../../lib/slugs';
 
-export const POST: APIRoute = async ({ params }) => {
+export const POST: APIRoute = async ({ params, request }) => {
   const slug = params.slug;
-  if (!slug) return new Response('Missing slug', { status: 400 });
+  if (!isValidSlug(slug)) {
+    return jsonResponse({ error: 'Invalid slug.' }, 400);
+  }
+
+  const ip = getClientIp(request);
+  const limit = checkRateLimit(`view:${ip}:${slug}`, 30, 60_000);
+  if (!limit.allowed) {
+    return jsonResponse(
+      { error: 'Too many requests.' },
+      429,
+      { 'Retry-After': String(limit.retryAfterSec) }
+    );
+  }
 
   try {
-    // Check if view exists
-    const views = await db.select().from(PageViews).where(eq(PageViews.slug, slug));
-    
-    let currentCount = 0;
-    if (views.length === 0) {
-      await db.insert(PageViews).values({ slug, count: 1 });
-      currentCount = 1;
-    } else {
-      await db.update(PageViews)
-        .set({ count: sql`count + 1` })
-        .where(eq(PageViews.slug, slug));
-      currentCount = views[0].count + 1;
-    }
+    const rows = await db
+      .insert(PageViews)
+      .values({ slug, count: 1 })
+      .onConflictDoUpdate({
+        target: PageViews.slug,
+        set: { count: sql`${PageViews.count} + 1` },
+      })
+      .returning({ count: PageViews.count });
 
-    return new Response(JSON.stringify({ views: currentCount }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return jsonResponse({ views: rows[0]?.count ?? 1 }, 200);
   } catch (e) {
-    console.error(e);
-    return new Response('Internal Server Error', { status: 500 });
+    console.error('Views POST error:', e);
+    return jsonResponse({ error: 'Internal Server Error' }, 500);
   }
 };
 
 export const GET: APIRoute = async ({ params }) => {
   const slug = params.slug;
-  if (!slug) return new Response('Missing slug', { status: 400 });
+  if (!isValidSlug(slug)) {
+    return jsonResponse({ error: 'Invalid slug.' }, 400);
+  }
 
   try {
     const views = await db.select().from(PageViews).where(eq(PageViews.slug, slug));
     const currentCount = views.length > 0 ? views[0].count : 0;
-
-    return new Response(JSON.stringify({ views: currentCount }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return jsonResponse({ views: currentCount }, 200);
   } catch (e) {
-    console.error(e);
-    return new Response('Internal Server Error', { status: 500 });
+    console.error('Views GET error:', e);
+    return jsonResponse({ error: 'Internal Server Error' }, 500);
   }
 };

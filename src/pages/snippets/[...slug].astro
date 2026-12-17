@@ -103,47 +103,30 @@ const hasSandbox = jsCode || cssCode || htmlCode;
   </article>
 </BaseLayout>
 
-<script is:inline define:vars={{ jsCode, cssCode, htmlCode, hasSandbox }}>
-  if (hasSandbox) {
-    function initPlayground() {
-      const tabBtns = document.querySelectorAll('.tab-btn');
-      const tabPanels = document.querySelectorAll('.tab-panel');
-      const runBtn = document.getElementById('btn-run-code');
-      const iframe = document.getElementById('preview-iframe');
+<script>
+  function initPlayground() {
+    const iframe = document.getElementById('preview-iframe') as HTMLIFrameElement | null;
+    const tabsContainer = document.querySelector('.tabs-container') as HTMLElement | null;
+    if (!iframe || !tabsContainer || tabsContainer.dataset.bound === 'true') return;
+    tabsContainer.dataset.bound = 'true';
 
-      const htmlEditor = document.getElementById('html-editor');
-      const cssEditor = document.getElementById('css-editor');
-      const jsEditor = document.getElementById('js-editor');
+    const tabBtns = tabsContainer.querySelectorAll('.tab-btn');
+    const tabPanels = tabsContainer.querySelectorAll('.tab-panel');
+    const runBtn = document.getElementById('btn-run-code');
 
-      if (!iframe) return;
+    const htmlEditor = document.getElementById('html-editor') as HTMLTextAreaElement | null;
+    const cssEditor = document.getElementById('css-editor') as HTMLTextAreaElement | null;
+    const jsEditor = document.getElementById('js-editor') as HTMLTextAreaElement | null;
 
-      // Handle tabs
-      tabBtns.forEach(btn => {
-        btn.addEventListener('click', () => {
-          tabBtns.forEach(b => b.classList.remove('active'));
-          tabPanels.forEach(p => p.classList.remove('active'));
-
-          btn.classList.add('active');
-          const target = btn.getAttribute('data-tab');
-          const panel = document.getElementById(`tab-${target}`);
-          if (panel) panel.classList.add('active');
-
-          if (target === 'playground') {
-            updatePreview();
-          }
-        });
-      });
-
-      function updatePreview() {
-        const html = htmlEditor ? htmlEditor.value : `
+    function updatePreview() {
+      const html = htmlEditor ? htmlEditor.value : `
 <div class="playground-demo">
   <h3>Interactive Demo</h3>
   <p>Click the button below to execute the snippet.</p>
   <button id="run-btn" class="demo-btn">Execute Function</button>
   <div id="output-log" class="output-log">Logs will appear here...</div>
-</div>
-        `;
-        const css = cssEditor ? cssEditor.value : `
+</div>`;
+      const css = cssEditor ? cssEditor.value : `
 body {
   font-family: system-ui, sans-serif;
   display: flex;
@@ -181,11 +164,11 @@ body {
   border-radius: 6px;
   color: #a6e3a1;
   text-align: left;
-}
-        `;
-        const js = jsEditor ? jsEditor.value : '';
+}`;
+      const rawJs = jsEditor ? jsEditor.value : '';
+      const safeJs = rawJs.replace(/<\/script/gi, '<\\/script');
 
-        const embeddedJs = `
+      const embeddedJs = `
 const logDiv = document.getElementById('output-log');
 const originalLog = console.log;
 console.log = function(...args) {
@@ -204,7 +187,7 @@ console.error = function(...args) {
   }
 };
 
-${js}
+${safeJs}
 
 const runBtn = document.getElementById('run-btn');
 if (runBtn) {
@@ -215,33 +198,39 @@ if (runBtn) {
       console.log('Function executed successfully!');
     }
   });
-}
-        `;
+}`;
 
-        const srcDoc = `
-<!doctype html>
+      iframe!.srcdoc = `<!doctype html>
 <html>
-<head>
-  <style>${css}</style>
-</head>
+<head><style>${css}</style></head>
 <body>
   ${html}
   <script>${embeddedJs}${'<'}/script>
 </body>
-</html>
-        `;
-
-        iframe.srcdoc = srcDoc;
-      }
-
-      if (runBtn) {
-        runBtn.addEventListener('click', updatePreview);
-      }
+</html>`;
     }
 
-    initPlayground();
-    document.addEventListener('astro:after-swap', initPlayground);
+    tabBtns.forEach(btn => {
+      btn.addEventListener('click', () => {
+        tabBtns.forEach(b => b.classList.remove('active'));
+        tabPanels.forEach(p => p.classList.remove('active'));
+
+        btn.classList.add('active');
+        const target = btn.getAttribute('data-tab');
+        const panel = document.getElementById(`tab-${target}`);
+        if (panel) panel.classList.add('active');
+
+        if (target === 'playground') {
+          updatePreview();
+        }
+      });
+    });
+
+    runBtn?.addEventListener('click', updatePreview);
   }
+
+  initPlayground();
+  document.addEventListener('astro:after-swap', initPlayground);
 </script>
 
 <style>

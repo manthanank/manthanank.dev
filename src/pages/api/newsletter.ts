@@ -1,43 +1,58 @@
-export const prerender = false;
-import { db, Subscribers } from 'astro:db';
 import type { APIRoute } from 'astro';
+import { db, Subscribers } from 'astro:db';
+import { isValidEmail, jsonResponse } from '../../lib/api-utils';
+import { checkRateLimit, getClientIp } from '../../lib/rate-limit';
+
+export const prerender = false;
 
 export const POST: APIRoute = async ({ request }) => {
   try {
-    const body = await request.json();
-    const email = body.email;
-
-    if (!email || !email.includes('@')) {
-      return new Response(JSON.stringify({ error: 'Invalid email' }), { status: 400 });
+    const ip = getClientIp(request);
+    const limit = checkRateLimit(`newsletter:${ip}`, 5, 60_000);
+    if (!limit.allowed) {
+      return jsonResponse(
+        { error: 'Too many requests. Please try again shortly.' },
+        429,
+        { 'Retry-After': String(limit.retryAfterSec) }
+      );
     }
 
-    // Generate unique ID
+    const body = await request.json().catch(() => null);
+    const rawEmail = body && typeof body.email === 'string' ? body.email.trim().toLowerCase() : '';
+
+    if (!isValidEmail(rawEmail)) {
+      return jsonResponse({ error: 'Please provide a valid email address.' }, 400);
+    }
+
     const id = crypto.randomUUID();
+    const inserted = await db
+      .insert(Subscribers)
+      .values({ id, email: rawEmail })
+      .onConflictDoNothing()
+      .returning({ id: Subscribers.id });
 
-    await db.insert(Subscribers).values({ id, email }).onConflictDoNothing();
-
-    try {
-      const resendApiKey = import.meta.env.RESEND_API_KEY;
-      if (resendApiKey) {
-        const { Resend } = await import('resend');
-        const resend = new Resend(resendApiKey);
-        await resend.emails.send({
-          from: 'Manthan Ankolekar <hello@manthanank.dev>',
-          to: email,
-          subject: 'Welcome to my Newsletter!',
-          html: '<p>Hi there,</p><p>Thanks for subscribing to my newsletter! I will occasionally share my latest projects, articles, and technical deep-dives with you.</p><p>Best,<br>Manthan</p>'
-        });
+    // Only send the welcome email for newly added subscribers to prevent repeat email abuse.
+    if (inserted.length > 0) {
+      try {
+        const resendApiKey = import.meta.env.RESEND_API_KEY;
+        if (resendApiKey) {
+          const { Resend } = await import('resend');
+          const resend = new Resend(resendApiKey);
+          await resend.emails.send({
+            from: 'Manthan Ankolekar <hello@manthanank.dev>',
+            to: rawEmail,
+            subject: 'Welcome to my Newsletter!',
+            html: '<p>Hi there,</p><p>Thanks for subscribing to my newsletter! I will occasionally share my latest projects, articles, and technical deep-dives with you.</p><p>Best,<br>Manthan</p>',
+          });
+        }
+      } catch (e) {
+        console.warn('Failed to send welcome email', e);
       }
-    } catch (e) {
-      console.warn('Failed to send welcome email', e);
     }
 
-    return new Response(JSON.stringify({ success: true }), {
-      status: 200,
-      headers: { 'Content-Type': 'application/json' }
-    });
+    return jsonResponse({ success: true, alreadySubscribed: inserted.length === 0 }, 200);
   } catch (e) {
-    console.error(e);
-    return new Response(JSON.stringify({ error: 'Internal Server Error' }), { status: 500 });
+    console.error('Newsletter POST error:', e);
+    return jsonResponse({ error: 'Internal Server Error' }, 500);
   }
 };

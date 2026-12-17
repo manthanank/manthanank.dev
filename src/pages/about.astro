@@ -5,6 +5,9 @@ import SkillBadge from '../components/SkillBadge.astro';
 import ExperienceItem from '../components/ExperienceItem.astro';
 import TestimonialCard from '../components/TestimonialCard.astro';
 import { NPM_PACKAGES } from '../data/npm-packages';
+import { setPublicCdnCache } from '../lib/api-utils';
+
+setPublicCdnCache(Astro.response, 300, 3600);
 
 const testimonials = [
   {
@@ -72,58 +75,61 @@ let githubStats = {
 };
 
 try {
-  const res = await fetch('https://api.github.com/graphql', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      'Authorization': `Bearer ${GITHUB_TOKEN}`,
-    },
-    body: JSON.stringify({
-      query: statsQuery,
-      variables: { username: GITHUB_USERNAME },
-    }),
-  });
-
-  if (res.ok) {
-    const { data } = await res.json();
-    const user = data?.user;
-    
-    githubStats.repos = user?.repositories?.totalCount || 0;
-    githubStats.stars = user?.repositories?.nodes?.reduce((acc: number, repo: any) => acc + repo.stargazerCount, 0) || 0;
-    githubStats.commits = (user?.contributionsCollection?.totalCommitContributions || 0) + (user?.contributionsCollection?.restrictedContributionsCount || 0);
-    
-    // Calculate top languages
-    const langCounts: Record<string, number> = {};
-    user?.repositories?.nodes?.forEach((repo: any) => {
-      repo.languages?.nodes?.forEach((lang: any) => {
-        langCounts[lang.name] = (langCounts[lang.name] || 0) + 1;
-      });
+  if (GITHUB_TOKEN) {
+    const res = await fetch('https://api.github.com/graphql', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${GITHUB_TOKEN}`,
+      },
+      signal: AbortSignal.timeout(5000),
+      body: JSON.stringify({
+        query: statsQuery,
+        variables: { username: GITHUB_USERNAME },
+      }),
     });
-    githubStats.topLanguages = Object.entries(langCounts)
-      .sort(([, a], [, b]) => b - a)
-      .slice(0, 5)
-      .map(([name]) => name);
 
-    // Latest Activity
-    const latestRepo = user?.repositories?.nodes?.[0];
-    if (latestRepo) {
-      const commit = latestRepo.defaultBranchRef?.target;
-      githubStats.latestActivity = {
-        repoName: latestRepo.name,
-        repoUrl: latestRepo.url,
-        message: commit?.message?.split('\n')[0],
-        date: commit?.committedDate ? new Date(commit.committedDate).toLocaleDateString() : null,
-        relativeDate: commit?.committedDate ? (() => {
-          const diff = Date.now() - new Date(commit.committedDate).getTime();
-          const days = Math.floor(diff / (1000 * 60 * 60 * 24));
-          if (days === 0) return 'Today';
-          if (days === 1) return 'Yesterday';
-          return `${days} days ago`;
-        })() : null
-      };
+    if (res.ok) {
+      const { data } = await res.json();
+      const user = data?.user;
+
+      githubStats.repos = user?.repositories?.totalCount || 0;
+      githubStats.stars = user?.repositories?.nodes?.reduce((acc: number, repo: any) => acc + repo.stargazerCount, 0) || 0;
+      githubStats.commits = (user?.contributionsCollection?.totalCommitContributions || 0) + (user?.contributionsCollection?.restrictedContributionsCount || 0);
+
+      // Calculate top languages
+      const langCounts: Record<string, number> = {};
+      user?.repositories?.nodes?.forEach((repo: any) => {
+        repo.languages?.nodes?.forEach((lang: any) => {
+          langCounts[lang.name] = (langCounts[lang.name] || 0) + 1;
+        });
+      });
+      githubStats.topLanguages = Object.entries(langCounts)
+        .sort(([, a], [, b]) => b - a)
+        .slice(0, 5)
+        .map(([name]) => name);
+
+      // Latest Activity
+      const latestRepo = user?.repositories?.nodes?.[0];
+      if (latestRepo) {
+        const commit = latestRepo.defaultBranchRef?.target;
+        githubStats.latestActivity = {
+          repoName: latestRepo.name,
+          repoUrl: latestRepo.url,
+          message: commit?.message?.split('\n')[0],
+          date: commit?.committedDate ? new Date(commit.committedDate).toLocaleDateString() : null,
+          relativeDate: commit?.committedDate ? (() => {
+            const diff = Date.now() - new Date(commit.committedDate).getTime();
+            const days = Math.floor(diff / (1000 * 60 * 60 * 24));
+            if (days === 0) return 'Today';
+            if (days === 1) return 'Yesterday';
+            return `${days} days ago`;
+          })() : null
+        };
+      }
     }
   }
-} catch (e) {
+} catch {
   console.warn('Failed to fetch GitHub stats');
 }
 
@@ -261,15 +267,15 @@ const {
         </div>
         <div class="about-stats">
           <div class="stat">
-            <span class:list={["stat-number", { skeleton: !repos }]}>{repos || '200+'}</span>
+            <span class="stat-number">{repos || '200+'}</span>
             <span class="stat-label">Repositories</span>
           </div>
           <div class="stat">
-            <span class:list={["stat-number", { skeleton: !stars }]}>{stars || '45'}</span>
+            <span class="stat-number">{stars || '45'}</span>
             <span class="stat-label">Total Stars</span>
           </div>
           <div class="stat">
-            <span class:list={["stat-number", { skeleton: !commits }]}>{commits || '500+'}</span>
+            <span class="stat-number">{commits || '500+'}</span>
             <span class="stat-label">Contributions</span>
           </div>
           <div class="stat">
@@ -600,40 +606,48 @@ const {
   </div>
 
   <script>
+    let timelineObserver: IntersectionObserver | null = null;
+    let aboutScrollController: AbortController | null = null;
+
     function initTimeline() {
       const timeline = document.querySelector('.experience-timeline');
-      const progress = document.querySelector('.timeline-progress') as HTMLElement;
+      const progress = document.querySelector('.timeline-progress') as HTMLElement | null;
       const items = document.querySelectorAll('.experience-item');
 
       if (!timeline || !progress) return;
 
-      const observerOptions = {
-        root: null,
-        threshold: 0.5,
-      };
+      if (timelineObserver) timelineObserver.disconnect();
+      timelineObserver = new IntersectionObserver(
+        (entries) => {
+          entries.forEach((entry) => {
+            if (entry.isIntersecting) {
+              entry.target.classList.add('active');
+              timelineObserver?.unobserve(entry.target);
+            }
+          });
+        },
+        { root: null, threshold: 0.5 }
+      );
 
-      const observer = new IntersectionObserver((entries) => {
-        entries.forEach((entry) => {
-          if (entry.isIntersecting) {
-            entry.target.classList.add('active');
+      items.forEach((item) => timelineObserver?.observe(item));
+
+      aboutScrollController?.abort();
+      aboutScrollController = new AbortController();
+
+      window.addEventListener(
+        'scroll',
+        () => {
+          const rect = timeline.getBoundingClientRect();
+          const windowHeight = window.innerHeight;
+          if (rect.top < windowHeight && rect.bottom > 0) {
+            const totalHeight = rect.height;
+            const visiblePart = windowHeight - rect.top;
+            const percentage = Math.min(100, Math.max(0, (visiblePart / (totalHeight + 100)) * 100));
+            progress.style.height = `${percentage}%`;
           }
-        });
-      }, observerOptions);
-
-      items.forEach((item) => observer.observe(item));
-
-      window.addEventListener('scroll', () => {
-        const rect = timeline.getBoundingClientRect();
-        const windowHeight = window.innerHeight;
-        
-        // Calculate progress based on timeline position in viewport
-        if (rect.top < windowHeight && rect.bottom > 0) {
-          const totalHeight = rect.height;
-          const visiblePart = windowHeight - rect.top;
-          const percentage = Math.min(100, Math.max(0, (visiblePart / (totalHeight + 100)) * 100));
-          progress.style.height = `${percentage}%`;
-        }
-      });
+        },
+        { passive: true, signal: aboutScrollController.signal }
+      );
     }
 
     function initMilestonePopups() {
@@ -642,15 +656,16 @@ const {
       const backdrop = modal?.querySelector('.modal-backdrop');
       const closeBtn = modal?.querySelector('.modal-close');
 
-      if (!modal || !closeBtn) return;
+      if (!modal || !closeBtn || modal.dataset.bound === 'true') return;
+      modal.dataset.bound = 'true';
 
       function openModal(card: Element) {
         const title = card.getAttribute('data-title') || '';
         const company = card.getAttribute('data-company') || '';
         const period = card.getAttribute('data-period') || '';
-        const description = JSON.parse(card.getAttribute('data-description') || '[]');
-        const skills = JSON.parse(card.getAttribute('data-skills') || '[]');
-        const colleagues = JSON.parse(card.getAttribute('data-colleagues') || '[]');
+        const description: string[] = JSON.parse(card.getAttribute('data-description') || '[]');
+        const skills: string[] = JSON.parse(card.getAttribute('data-skills') || '[]');
+        const colleagues: string[] = JSON.parse(card.getAttribute('data-colleagues') || '[]');
 
         const periodEl = modal!.querySelector('.modal-meta-period');
         const titleEl = modal!.querySelector('.modal-title');
@@ -664,16 +679,37 @@ const {
         if (companyEl) companyEl.textContent = company;
 
         if (accomplishmentsEl) {
-          accomplishmentsEl.innerHTML = description.map((desc: string) => `<li>${desc}</li>`).join('');
+          accomplishmentsEl.replaceChildren(
+            ...description.map((desc) => {
+              const li = document.createElement('li');
+              li.textContent = desc;
+              return li;
+            })
+          );
         }
 
         if (skillsEl) {
-          skillsEl.innerHTML = skills.map((skill: string) => `<span class="modal-skill-tag">${skill}</span>`).join('');
+          skillsEl.replaceChildren(
+            ...skills.map((skill) => {
+              const span = document.createElement('span');
+              span.className = 'modal-skill-tag';
+              span.textContent = skill;
+              return span;
+            })
+          );
         }
 
         if (colleaguesEl) {
-          colleaguesEl.innerHTML = colleagues.map((col: string) => `<div class="modal-colleague-item">${col}</div>`).join('');
+          colleaguesEl.replaceChildren(
+            ...colleagues.map((col) => {
+              const div = document.createElement('div');
+              div.className = 'modal-colleague-item';
+              div.textContent = col;
+              return div;
+            })
+          );
         }
+
         const colleaguesSection = modal!.querySelector('.modal-colleagues-section') as HTMLElement | null;
         if (colleaguesSection) colleaguesSection.hidden = colleagues.length === 0;
 
@@ -681,12 +717,8 @@ const {
         modal!.setAttribute('aria-hidden', 'false');
         document.body.style.overflow = 'hidden';
 
-        // Play click chime!
         // @ts-ignore
-        if (window.playSynthSound) {
-          // @ts-ignore
-          window.playSynthSound('click');
-        }
+        if (window.playSynthSound) window.playSynthSound('click');
       }
 
       function closeModal() {
@@ -694,12 +726,8 @@ const {
         modal!.setAttribute('aria-hidden', 'true');
         document.body.style.overflow = '';
 
-        // Play hover pop sound!
         // @ts-ignore
-        if (window.playSynthSound) {
-          // @ts-ignore
-          window.playSynthSound('hover');
-        }
+        if (window.playSynthSound) window.playSynthSound('hover');
       }
 
       cards.forEach(card => {
@@ -708,47 +736,31 @@ const {
 
       closeBtn.addEventListener('click', closeModal);
       backdrop?.addEventListener('click', closeModal);
+    }
 
-      // Escape key close
-      const handleKeyDown = (e: KeyboardEvent) => {
-        if (e.key === 'Escape' && modal!.classList.contains('open')) {
-          closeModal();
+    if (!(window as any).__aboutModalEscBound) {
+      (window as any).__aboutModalEscBound = true;
+      window.addEventListener('keydown', (e: KeyboardEvent) => {
+        const modal = document.getElementById('milestone-modal');
+        if (e.key === 'Escape' && modal?.classList.contains('open')) {
+          modal.classList.remove('open');
+          modal.setAttribute('aria-hidden', 'true');
+          document.body.style.overflow = '';
         }
-      };
-      window.addEventListener('keydown', handleKeyDown);
+      });
     }
 
-    function initProficiencyChart() {
-      const chart = document.getElementById('proficiency-chart');
-      if (!chart) return;
-
-      const bars = chart.querySelectorAll('.chart-bar');
-      const observer = new IntersectionObserver((entries) => {
-        entries.forEach(entry => {
-          if (entry.isIntersecting) {
-            bars.forEach(bar => {
-              const pct = bar.getAttribute('data-pct');
-              (bar as HTMLElement).style.width = pct + '%';
-            });
-            observer.unobserve(entry.target);
-          }
-        });
-      }, { threshold: 0.1 });
-
-      observer.observe(chart);
-    }
-
-    // Run on load
-    initTimeline();
-    initMilestonePopups();
-    initProficiencyChart();
-
-    // Run after view transitions
-    document.addEventListener('astro:after-swap', () => {
+    function initAboutPage() {
       initTimeline();
       initMilestonePopups();
-      initProficiencyChart();
+    }
+
+    initAboutPage();
+    document.addEventListener('astro:before-swap', () => {
+      aboutScrollController?.abort();
+      timelineObserver?.disconnect();
     });
+    document.addEventListener('astro:after-swap', initAboutPage);
   </script>
 </BaseLayout>
 
@@ -802,71 +814,6 @@ const {
 
     .evidence-list a {
       color: var(--color-primary);
-    }
-
-    .chart-bars {
-      display: flex;
-      flex-direction: column;
-      gap: 1.25rem;
-    }
-
-    .chart-row {
-      display: grid;
-      grid-template-columns: 200px 1fr;
-      align-items: center;
-      gap: 1.5rem;
-    }
-
-    .chart-label {
-      font-size: 0.95rem;
-      font-weight: 600;
-      color: var(--color-text-muted);
-    }
-
-    .chart-bar-track {
-      background: var(--color-bg-alt);
-      border: 1px solid var(--color-border);
-      height: 14px;
-      border-radius: 999px;
-      overflow: hidden;
-      position: relative;
-    }
-
-    .chart-bar {
-      height: 100%;
-      width: 0;
-      background: linear-gradient(90deg, var(--color-primary), var(--color-accent));
-      border-radius: 999px;
-      transition: width 1.5s cubic-bezier(0.16, 1, 0.3, 1);
-      position: relative;
-    }
-
-    .chart-bar.bar-backend {
-      background: linear-gradient(90deg, var(--color-accent), #f38ba8);
-    }
-
-    .chart-bar.bar-cloud {
-      background: linear-gradient(90deg, #f38ba8, #fab387);
-    }
-
-    .chart-pct {
-      font-size: 0.7rem;
-      font-family: var(--font-mono);
-      color: var(--color-text);
-      font-weight: 700;
-      position: absolute;
-      right: 8px;
-      top: 50%;
-      transform: translateY(-50%);
-      pointer-events: none;
-      line-height: 1;
-    }
-
-    @media (max-width: 600px) {
-      .chart-row {
-        grid-template-columns: 1fr;
-        gap: 0.5rem;
-      }
     }
 
   .about-hero {
@@ -1088,13 +1035,13 @@ const {
   .avatar-name {
     font-weight: 700;
     font-size: 1.1rem;
-    color: var(--color-text);
+    color: #f8fafc;
     margin-bottom: 0.25rem;
   }
 
   .avatar-role {
     font-size: 0.85rem;
-    color: var(--color-text-muted);
+    color: #cbd5e1;
     font-family: var(--font-mono);
     margin-bottom: 0.75rem;
   }
@@ -1111,11 +1058,11 @@ const {
     width: 32px;
     height: 32px;
     border-radius: 8px;
-    background: rgba(255, 255, 255, 0.1);
+    background: rgba(255, 255, 255, 0.12);
     backdrop-filter: blur(4px);
-    color: var(--color-text);
+    color: #f8fafc;
     transition: all var(--transition);
-    border: 1px solid rgba(255, 255, 255, 0.1);
+    border: 1px solid rgba(255, 255, 255, 0.18);
   }
 
   .avatar-links a:hover {

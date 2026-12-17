@@ -2,61 +2,52 @@
 export const prerender = false;
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { db, Guestbook as GuestbookTable, desc } from 'astro:db';
+import { createGuestbookEntry, validateGuestbookInput } from '../lib/guestbook';
+import { checkRateLimit, getClientIp } from '../lib/rate-limit';
+
+Astro.response.headers.set('Cache-Control', 'no-store');
 
 let error = '';
 let success = false;
 
 if (Astro.request.method === 'POST') {
-  try {
-    const data = await Astro.request.formData();
-    const name = data.get('name')?.toString();
-    const email = data.get('email')?.toString() || null;
-    const message = data.get('message')?.toString();
-    const botField = data.get('bot-field')?.toString();
-
-    // Honeypot check
-    if (botField) {
-      throw new Error('Bot detected');
-    }
-
-    if (!name || !message) {
-      error = 'Name and message are required.';
-    } else {
-      const id = crypto.randomUUID();
-      await db.insert(GuestbookTable).values({
-        id,
-        name,
-        email,
-        message,
-        createdAt: new Date(),
+  const ip = getClientIp(Astro.request);
+  const limit = checkRateLimit(`guestbook-post:${ip}`, 5, 60_000);
+  if (!limit.allowed) {
+    error = 'Too many submissions. Please wait a minute and try again.';
+  } else {
+    try {
+      const data = await Astro.request.formData();
+      const validation = validateGuestbookInput({
+        name: data.get('name')?.toString(),
+        email: data.get('email')?.toString(),
+        message: data.get('message')?.toString(),
+        botField: data.get('bot-field')?.toString(),
       });
-      
-      try {
-        const resendApiKey = import.meta.env.RESEND_API_KEY;
-        if (resendApiKey) {
-          const { Resend } = await import('resend');
-          const resend = new Resend(resendApiKey);
-          await resend.emails.send({
-            from: 'Guestbook <hello@manthanank.dev>',
-            to: 'manthan.ank46@gmail.com', // To admin
-            subject: `New Guestbook Entry from ${name}`,
-            text: `Name: ${name}\nEmail: ${email || 'N/A'}\nMessage: ${message}`,
-          });
-        }
-      } catch (emailErr) {
-        console.warn('Failed to send notification email', emailErr);
+
+      if (!validation.ok) {
+        error = validation.error;
+      } else {
+        await createGuestbookEntry(validation.data);
+        success = true;
       }
-      
-      success = true;
+    } catch (e) {
+      console.error(e);
+      error = 'Something went wrong. Please try again.';
     }
-  } catch (e) {
-    console.error(e);
-    error = 'Something went wrong. Please try again.';
   }
 }
 
-// Fetch all entries
-const entries = await db.select().from(GuestbookTable).orderBy(desc(GuestbookTable.createdAt));
+// Fetch only public columns
+const entries = await db
+  .select({
+    id: GuestbookTable.id,
+    name: GuestbookTable.name,
+    message: GuestbookTable.message,
+    createdAt: GuestbookTable.createdAt,
+  })
+  .from(GuestbookTable)
+  .orderBy(desc(GuestbookTable.createdAt));
 ---
 
 <BaseLayout title="Guestbook | Manthan Ankolekar" description="Leave a note — I read every message.">
@@ -124,7 +115,8 @@ const entries = await db.select().from(GuestbookTable).orderBy(desc(GuestbookTab
 
   function initGuestbook() {
     const form = document.getElementById('guestbook-form') as HTMLFormElement;
-    if (!form) return;
+    if (!form || form.dataset.bound === 'true') return;
+    form.dataset.bound = 'true';
 
     const nameInput = document.getElementById('name') as HTMLInputElement;
     const emailInput = document.getElementById('email') as HTMLInputElement;
@@ -192,13 +184,20 @@ const entries = await db.select().from(GuestbookTable).orderBy(desc(GuestbookTab
           newCard.className = 'entry-card reveal active';
           newCard.style.opacity = '0';
           newCard.style.transform = 'translateY(20px)';
-          newCard.innerHTML = `
-            <div class="entry-header">
-              <strong>${data.entry.name}</strong>
-              <time>${entryDate}</time>
-            </div>
-            <p class="entry-message">${data.entry.message}</p>
-          `;
+
+          const headerDiv = document.createElement('div');
+          headerDiv.className = 'entry-header';
+          const nameStrong = document.createElement('strong');
+          nameStrong.textContent = String(data.entry.name ?? '');
+          const timeEl = document.createElement('time');
+          timeEl.textContent = entryDate;
+          headerDiv.append(nameStrong, timeEl);
+
+          const msgPara = document.createElement('p');
+          msgPara.className = 'entry-message';
+          msgPara.textContent = String(data.entry.message ?? '');
+
+          newCard.append(headerDiv, msgPara);
           
           if (entriesGrid) {
             entriesGrid.insertBefore(newCard, entriesGrid.firstChild);

@@ -1,19 +1,31 @@
 ---
+export const prerender = true;
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import BlogCard from '../../components/BlogCard.astro';
 import { getCollection } from 'astro:content';
+import { toSeriesSlug } from '../../lib/slugs';
 
-const toSlug = (name: string) => name.toLowerCase().replace(/\s+/g, '-').replace(/[^a-z0-9-]/g, '');
+export async function getStaticPaths() {
+  const allPosts = await getCollection('blog', ({ data }) => !data.draft && !!data.series);
+  const bySlug = new Map<string, string>();
+  for (const p of allPosts) {
+    const name = p.data.series?.trim();
+    if (!name) continue;
+    const slug = toSeriesSlug(name);
+    if (slug && !bySlug.has(slug)) {
+      bySlug.set(slug, name);
+    }
+  }
 
-const { series: seriesSlug } = Astro.params;
+  return Array.from(bySlug.entries()).map(([slug, seriesName]) => ({
+    params: { series: slug },
+    props: { seriesName },
+  }));
+}
 
-// Find the actual series name from the slug
+const { seriesName } = Astro.props as { seriesName: string };
 const allPosts = await getCollection('blog', ({ data }) => !data.draft && !!data.series);
-const seriesName = allPosts.find(p => p.data.series && toSlug(p.data.series) === seriesSlug)?.data.series;
-
-if (!seriesName) return Astro.redirect('/series');
-
-const posts = allPosts.filter(p => p.data.series === seriesName);
+const posts = allPosts.filter(p => p.data.series?.trim() === seriesName);
 const sorted = posts.sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf());
 const decodedSeries = seriesName;
 ---

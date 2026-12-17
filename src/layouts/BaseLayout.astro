@@ -14,13 +14,15 @@ interface Props {
   description?: string;
   image?: string;
   ogId?: string;
+  noindex?: boolean;
 }
 
 const { 
   title, 
   description = 'Manthan Ankolekar, full-stack software engineer: Next.js, Angular, Node.js and Python. Open to full-time roles and freelance projects, remote or on-site.', 
   image,
-  ogId 
+  ogId,
+  noindex = false,
 } = Astro.props;
 
 const canonicalURL = new URL(Astro.url.pathname, Astro.site);
@@ -42,9 +44,11 @@ const finalOgImage = image || `/og/${finalOgId}.png`;
         }
         return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
       };
-      document.documentElement.setAttribute('data-theme', getTheme());
+      const activeTheme = getTheme();
+      document.documentElement.setAttribute('data-theme', activeTheme);
     </script>
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    {noindex && <meta name="robots" content="noindex, nofollow" />}
     <meta name="description" content={description} />
     <meta name="author" content="Manthan Ankolekar" />
     <meta name="generator" content={Astro.generator} />
@@ -74,7 +78,7 @@ const finalOgImage = image || `/og/${finalOgId}.png`;
     <link rel="icon" type="image/png" sizes="512x512" href="/icon-512.png" />
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="manifest" href="/manifest.json" />
-    <meta name="theme-color" content="#0f0f0f" />
+    <meta name="theme-color" content="#0f172a" />
 
     <!-- RSS Feed -->
     <link rel="alternate" type="application/rss+xml" title="Manthan Ankolekar - Blog" href="/rss.xml" />
@@ -84,9 +88,7 @@ const finalOgImage = image || `/og/${finalOgId}.png`;
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet" />
 
-    <!-- Preconnect to external APIs for performance -->
-    <link rel="preconnect" href="https://api.github.com" />
-    <link rel="preconnect" href="https://dev.to" />
+    <!-- Preconnect to external analytics -->
     <link rel="dns-prefetch" href="https://eu.umami.is" />
 
     <!-- View Transitions -->
@@ -155,12 +157,33 @@ const finalOgImage = image || `/og/${finalOgId}.png`;
     <PageTransition />
     <div class="noise-overlay"></div>
     <script>
+      let sharedAudioCtx: AudioContext | null = null;
+      let revealObserver: IntersectionObserver | null = null;
+
+      function getAudioContext(): AudioContext | null {
+        try {
+          const Ctx = window.AudioContext || (window as any).webkitAudioContext;
+          if (!Ctx) return null;
+          if (!sharedAudioCtx || sharedAudioCtx.state === 'closed') {
+            sharedAudioCtx = new Ctx();
+          }
+          if (sharedAudioCtx.state === 'suspended') {
+            sharedAudioCtx.resume().catch(() => {});
+          }
+          return sharedAudioCtx;
+        } catch {
+          return null;
+        }
+      }
+
       function playSynthSound(type: 'hover' | 'click') {
         const soundPref = localStorage.getItem('sound-enabled') || 'disabled';
         if (soundPref !== 'enabled') return;
 
+        const audioCtx = getAudioContext();
+        if (!audioCtx) return;
+
         try {
-          const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
           const osc = audioCtx.createOscillator();
           const gainNode = audioCtx.createGain();
 
@@ -172,7 +195,7 @@ const finalOgImage = image || `/og/${finalOgId}.png`;
             osc.frequency.setValueAtTime(1400, audioCtx.currentTime);
             gainNode.gain.setValueAtTime(0.015, audioCtx.currentTime);
             gainNode.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.03);
-            
+
             osc.start();
             osc.stop(audioCtx.currentTime + 0.03);
           } else {
@@ -185,8 +208,10 @@ const finalOgImage = image || `/og/${finalOgId}.png`;
             osc.start();
             osc.stop(audioCtx.currentTime + 0.08);
           }
-        } catch(e) {}
+        } catch {}
       }
+
+      (window as any).playSynthSound = playSynthSound;
 
       function initSoundListeners() {
         const interactiveElements = document.querySelectorAll('a, button, .palette-item, .filter-tag-btn, .theme-toggle, .sound-toggle');
@@ -200,70 +225,58 @@ const finalOgImage = image || `/og/${finalOgId}.png`;
       }
 
       function initReveal() {
-        const observerOptions = {
-          threshold: 0.1,
-          rootMargin: '0px 0px -50px 0px'
-        };
+        if (revealObserver) {
+          revealObserver.disconnect();
+        }
 
-        const observer = new IntersectionObserver((entries) => {
-          entries.forEach((entry) => {
-            if (entry.isIntersecting) {
-              entry.target.classList.add('active');
-              // Optionally unobserve after revealing
-              // observer.unobserve(entry.target);
-            }
-          });
-        }, observerOptions);
+        revealObserver = new IntersectionObserver(
+          (entries) => {
+            entries.forEach((entry) => {
+              if (entry.isIntersecting) {
+                entry.target.classList.add('active');
+                revealObserver?.unobserve(entry.target);
+              }
+            });
+          },
+          { threshold: 0.1, rootMargin: '0px 0px -50px 0px' }
+        );
 
         const revealElements = document.querySelectorAll('.reveal, .reveal-left, .reveal-right');
-        revealElements.forEach((el) => observer.observe(el));
+        revealElements.forEach((el) => revealObserver?.observe(el));
       }
 
       function initMagneticButtons() {
         const buttons = document.querySelectorAll('.btn-magnetic');
-        
+
         buttons.forEach((btn) => {
-          btn.addEventListener('mousemove', (e: any) => {
-            const rect = btn.getBoundingClientRect();
+          const el = btn as HTMLElement;
+          if (el.dataset.magneticBound === 'true') return;
+          el.dataset.magneticBound = 'true';
+
+          el.addEventListener('mousemove', (e: MouseEvent) => {
+            const rect = el.getBoundingClientRect();
             const x = e.clientX - rect.left - rect.width / 2;
             const y = e.clientY - rect.top - rect.height / 2;
-            
-            // Limit the movement
+
             const strength = 15;
             const moveX = (x / rect.width) * strength;
             const moveY = (y / rect.height) * strength;
-            
-            (btn as HTMLElement).style.transform = `translate(${moveX}px, ${moveY}px)`;
+
+            el.style.transform = `translate(${moveX}px, ${moveY}px)`;
           });
-          
-          btn.addEventListener('mouseleave', () => {
-            (btn as HTMLElement).style.transform = `translate(0px, 0px)`;
+
+          el.addEventListener('mouseleave', () => {
+            el.style.transform = 'translate(0px, 0px)';
           });
         });
       }
 
-      // Initial run
-      initReveal();
-      initCopyButtons();
-      initMagneticButtons();
-      initSoundListeners();
-
-      // Run after view transitions
-      document.addEventListener('astro:after-swap', () => {
-        initReveal();
-        initCopyButtons();
-        initMagneticButtons();
-        initSoundListeners();
-      });
-
       function initCopyButtons() {
         const codeBlocks = document.querySelectorAll('pre');
-        
+
         codeBlocks.forEach((block) => {
-          // Check if button already exists
           if (block.querySelector('.copy-code')) return;
 
-          // Set relative position if not set
           if (window.getComputedStyle(block).position === 'static') {
             block.style.position = 'relative';
           }
@@ -275,23 +288,23 @@ const finalOgImage = image || `/og/${finalOgId}.png`;
             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="check-icon" style="display:none;"><polyline points="20 6 9 17 4 12"/></svg>
           `;
           button.setAttribute('aria-label', 'Copy code to clipboard');
-          
+
           block.appendChild(button);
 
           button.addEventListener('click', async () => {
             const code = block.querySelector('code')?.innerText || block.innerText;
-            
+
             try {
               await navigator.clipboard.writeText(code);
-              
+
               button.classList.add('copied');
               const copyIcon = button.querySelector('.copy-icon') as HTMLElement;
               const checkIcon = button.querySelector('.check-icon') as HTMLElement;
-              
+
               if (copyIcon && checkIcon) {
                 copyIcon.style.display = 'none';
                 checkIcon.style.display = 'block';
-                
+
                 setTimeout(() => {
                   button.classList.remove('copied');
                   copyIcon.style.display = 'block';
@@ -305,28 +318,6 @@ const finalOgImage = image || `/og/${finalOgId}.png`;
         });
       }
 
-      initCopyButtons();
-
-      function initKonamiCode() {
-        const konamiCode = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
-        let konamiIndex = 0;
-
-        const keyHandler = (e: KeyboardEvent) => {
-          if (e.key === konamiCode[konamiIndex]) {
-            konamiIndex++;
-            if (konamiIndex === konamiCode.length) {
-              triggerKonamiEgg();
-              konamiIndex = 0;
-            }
-          } else {
-            konamiIndex = 0;
-          }
-        };
-
-        window.removeEventListener('keydown', keyHandler);
-        window.addEventListener('keydown', keyHandler);
-      }
-
       function triggerKonamiEgg() {
         import('canvas-confetti').then(m => {
           const duration = 4 * 1000;
@@ -337,7 +328,7 @@ const finalOgImage = image || `/og/${finalOgId}.png`;
             return Math.random() * (max - min) + min;
           }
 
-          const interval: any = setInterval(function() {
+          const interval = setInterval(function() {
             const timeLeft = animationEnd - Date.now();
 
             if (timeLeft <= 0) {
@@ -350,31 +341,33 @@ const finalOgImage = image || `/og/${finalOgId}.png`;
           }, 250);
         });
 
-        try {
-          const audioCtx = new (window.AudioContext || (window as any).webkitAudioContext)();
-          const playChime = (freq: number, startTime: number, duration: number) => {
-            const osc = audioCtx.createOscillator();
-            const gainNode = audioCtx.createGain();
-            
-            osc.connect(gainNode);
-            gainNode.connect(audioCtx.destination);
-            
-            osc.type = 'sine';
-            osc.frequency.setValueAtTime(freq, startTime);
-            
-            gainNode.gain.setValueAtTime(0.15, startTime);
-            gainNode.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
-            
-            osc.start(startTime);
-            osc.stop(startTime + duration);
-          };
+        const audioCtx = getAudioContext();
+        if (audioCtx) {
+          try {
+            const playChime = (freq: number, startTime: number, duration: number) => {
+              const osc = audioCtx.createOscillator();
+              const gainNode = audioCtx.createGain();
 
-          const now = audioCtx.currentTime;
-          playChime(523.25, now, 0.15); // C5
-          playChime(659.25, now + 0.1, 0.15); // E5
-          playChime(783.99, now + 0.2, 0.15); // G5
-          playChime(1046.50, now + 0.3, 0.3); // C6
-        } catch(e) {}
+              osc.connect(gainNode);
+              gainNode.connect(audioCtx.destination);
+
+              osc.type = 'sine';
+              osc.frequency.setValueAtTime(freq, startTime);
+
+              gainNode.gain.setValueAtTime(0.15, startTime);
+              gainNode.gain.exponentialRampToValueAtTime(0.001, startTime + duration);
+
+              osc.start(startTime);
+              osc.stop(startTime + duration);
+            };
+
+            const now = audioCtx.currentTime;
+            playChime(523.25, now, 0.15);
+            playChime(659.25, now + 0.1, 0.15);
+            playChime(783.99, now + 0.2, 0.15);
+            playChime(1046.50, now + 0.3, 0.3);
+          } catch {}
+        }
 
         const banner = document.createElement('div');
         banner.style.position = 'fixed';
@@ -400,9 +393,33 @@ const finalOgImage = image || `/og/${finalOgId}.png`;
         }, 2200);
       }
 
-      initKonamiCode();
+      if (!(window as any).__konamiGlobalBound) {
+        (window as any).__konamiGlobalBound = true;
+        const konamiCode = ['ArrowUp', 'ArrowUp', 'ArrowDown', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'ArrowLeft', 'ArrowRight', 'b', 'a'];
+        let konamiIndex = 0;
 
-      document.addEventListener('astro:after-swap', initKonamiCode);
+        window.addEventListener('keydown', (e: KeyboardEvent) => {
+          if (e.key === konamiCode[konamiIndex]) {
+            konamiIndex++;
+            if (konamiIndex === konamiCode.length) {
+              triggerKonamiEgg();
+              konamiIndex = 0;
+            }
+          } else {
+            konamiIndex = 0;
+          }
+        });
+      }
+
+      function initBaseLayout() {
+        initReveal();
+        initCopyButtons();
+        initMagneticButtons();
+        initSoundListeners();
+      }
+
+      initBaseLayout();
+      document.addEventListener('astro:after-swap', initBaseLayout);
     </script>
   </body>
 </html>
