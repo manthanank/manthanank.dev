@@ -2,6 +2,7 @@
 export const prerender = true;
 import BaseLayout from '../../layouts/BaseLayout.astro';
 import ProjectCard from '../../components/ProjectCard.astro';
+import ProjectArchitectureDiagram from '../../components/ProjectArchitectureDiagram.astro';
 import { getCollection, render } from 'astro:content';
 
 export async function getStaticPaths() {
@@ -14,6 +15,14 @@ export async function getStaticPaths() {
 
 const project = Astro.props;
 const { Content } = await render(project);
+
+const categoryLabels: Record<string, string> = {
+  work: 'Client Production System',
+  landing: 'Interactive Demo & Architecture',
+  curriculum: 'Open-Source Curriculum',
+};
+const projectTypeLabel =
+  categoryLabels[project.data.category || 'work'] || 'Engineering Case Study';
 
 const formattedDate = project.data.pubDate.toLocaleDateString('en-US', {
   year: 'numeric',
@@ -37,6 +46,12 @@ const relatedProjects = allProjects.slice(0, 2);
         <p class="project-subtitle">{project.data.description}</p>
         
         <div class="project-meta">
+          <div class="meta-item">
+            <span class="meta-label">Category</span>
+            <span class="meta-value">
+              {project.data.company ? `${projectTypeLabel} · ${project.data.company}` : projectTypeLabel}
+            </span>
+          </div>
           <div class="meta-item">
             <span class="meta-label">Date</span>
             <span class="meta-value">{formattedDate}</span>
@@ -72,6 +87,8 @@ const relatedProjects = allProjects.slice(0, 2);
           )}
         </div>
       </header>
+
+      <ProjectArchitectureDiagram id={project.id} />
 
       <div class="project-content">
         <Content />

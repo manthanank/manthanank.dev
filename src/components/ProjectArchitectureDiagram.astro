@@ -1,0 +1,274 @@
+---
+interface Props {
+  id: string;
+}
+
+const { id } = Astro.props;
+
+interface Node {
+  label: string;
+  sub: string;
+  accent?: boolean;
+}
+
+interface DiagramSpec {
+  title: string;
+  subtitle: string;
+  metrics: Array<{ value: string; label: string }>;
+  nodes: Node[];
+  footerNote: string;
+}
+
+const DIAGRAMS: Record<string, DiagramSpec> = {
+  handoff: {
+    title: 'System Architecture & Offline-First Pipeline',
+    subtitle: 'Mobile condition capture to immutable dispute claim packet',
+    metrics: [
+      { value: '<30s', label: 'Advisor Capture Flow' },
+      { value: 'IndexedDB', label: 'Offline Background Sync' },
+      { value: 'RLS', label: 'Multi-Tenant Dealer Isolation' },
+    ],
+    nodes: [
+      { label: 'Advisor Mobile PWA', sub: 'Web Worker compression + SVG body markup' },
+      { label: 'IndexedDB Sync Queue', sub: 'Resilient offline photo & custody log' },
+      { label: 'Next.js API + Supabase', sub: 'Role-gated Auth, PostgreSQL RLS, S3 presigned URLs', accent: true },
+      { label: 'Dispute Claim Packet', sub: 'GPS timestamped photos + signed PDF dossier' },
+    ],
+    footerNote: 'Next.js App Router • TypeScript • PostgreSQL RLS • Supabase Auth & Storage',
+  },
+  carepulse: {
+    title: 'System Architecture & Clinical Triage Flow',
+    subtitle: 'Patient daily biometric check-ins to automated CMS CPT billing rollup',
+    metrics: [
+      { value: '20s', label: 'Patient Check-In Target' },
+      { value: '20m/mo', label: 'CPT Review Threshold' },
+      { value: 'Slope-Based', label: 'Adaptive Anomaly Grouping' },
+    ],
+    nodes: [
+      { label: 'Patient Check-In Portal', sub: 'BP, glucose, SpO2 & symptom entry (<20s)' },
+      { label: 'Adaptive Baseline Engine', sub: 'Trend-slope grouping to reduce alert fatigue', accent: true },
+      { label: 'Nurse Alert Triage Queue', sub: 'Urgency-ranked escalation & review tracking' },
+      { label: 'CPT Billing Ledger', sub: 'Postgres stored procedures for 99453–99458' },
+    ],
+    footerNote: 'Next.js • React 19 • PostgreSQL RLS • Stored Procedures & Transactional Triggers',
+  },
+  reconos: {
+    title: 'System Architecture & Self-Hosted EC2 Stack',
+    subtitle: 'Legacy DMS migration, live shop Kanban, and containerized deployment',
+    metrics: [
+      { value: '350 → 111MB', label: 'Steady-State RAM Reduction' },
+      { value: '143 Vehicles', label: 'Stage Collapse Caught in QA' },
+      { value: '29 Sold Units', label: 'Blocked from False Re-Entry' },
+    ],
+    nodes: [
+      { label: 'Shop Kanban + VIN Extension', sub: 'Stage SLA timers, vendor & sublet portals' },
+      { label: 'DMS Migration Engine', sub: 'Dirty CSV/JSON ingestion + terminal-state guards', accent: true },
+      { label: 'Next.js + Supabase + Postgres', sub: 'Multi-tenant reconditioning state & audit history' },
+      { label: 'AWS EC2 + Docker Compose', sub: 'Caddy TLS reverse proxy & rolling health checks' },
+    ],
+    footerNote: 'Next.js • TypeScript • PostgreSQL • Docker Compose • Caddy • GitHub Actions → ECR',
+  },
+  dealerdash: {
+    title: 'System Architecture & KPI Analytics Pipeline',
+    subtitle: 'Heterogeneous dealership DMS ingestion to sub-50ms executive rollups',
+    metrics: [
+      { value: '<50ms', label: 'Redis KPI Query Layer' },
+      { value: '4+ DMS', label: 'Normalized Ingestion Schemas' },
+      { value: 'Multi-Rooftop', label: 'Executive Drill-Down Rollup' },
+    ],
+    nodes: [
+      { label: 'DMS & CRM Feeds', sub: 'CDK, Reynolds, Dealertrack & Tekion records' },
+      { label: 'Event Ingestion Pipeline', sub: 'Schema normalization & gross/holdback modeling', accent: true },
+      { label: 'Partitioned Postgres + Redis', sub: 'Optimized views & <50ms KPI cache layer' },
+      { label: 'Executive KPI Dashboard', sub: 'Scoring, turn cliff prediction & peer benchmarks' },
+    ],
+    footerNote: 'Next.js App Router • Node.js Microservices • PostgreSQL • Redis • Recharts',
+  },
+};
+
+const spec = DIAGRAMS[id];
+---
+
+{spec && (
+  <section class="arch-panel" aria-label={spec.title}>
+    <div class="arch-header">
+      <div>
+        <span class="arch-kicker">Architecture Overview</span>
+        <h2 class="arch-title">{spec.title}</h2>
+        <p class="arch-subtitle">{spec.subtitle}</p>
+      </div>
+    </div>
+
+    <div class="arch-metrics">
+      {spec.metrics.map((m) => (
+        <div class="arch-metric-card">
+          <span class="arch-metric-value">{m.value}</span>
+          <span class="arch-metric-label">{m.label}</span>
+        </div>
+      ))}
+    </div>
+
+    <div class="arch-flow" role="img" aria-label={`${spec.title}: ${spec.nodes.map((n) => n.label).join(' -> ')}`}>
+      {spec.nodes.map((node, index) => (
+        <>
+          <div class:list={['arch-node', { 'arch-node-accent': node.accent }]}>
+            <span class="arch-step">0{index + 1}</span>
+            <strong class="arch-node-title">{node.label}</strong>
+            <span class="arch-node-sub">{node.sub}</span>
+          </div>
+          {index < spec.nodes.length - 1 && (
+            <div class="arch-arrow" aria-hidden="true">
+              <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14"/><path d="m12 5 7 7-7 7"/></svg>
+            </div>
+          )}
+        </>
+      ))}
+    </div>
+
+    <p class="arch-footer">{spec.footerNote}</p>
+  </section>
+)}
+
+<style>
+  .arch-panel {
+    max-width: 900px;
+    margin: 0 0 3rem;
+    padding: 1.75rem;
+    border-radius: var(--radius);
+    background: var(--color-bg-card);
+    border: 1px solid var(--color-border);
+  }
+
+  .arch-kicker {
+    display: inline-block;
+    font-family: var(--font-mono);
+    font-size: 0.72rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--color-primary);
+    margin-bottom: 0.35rem;
+  }
+
+  .arch-title {
+    font-size: 1.35rem;
+    font-weight: 700;
+    color: var(--color-text);
+    margin: 0 0 0.25rem;
+  }
+
+  .arch-subtitle {
+    font-size: 0.92rem;
+    color: var(--color-text-muted);
+    margin: 0 0 1.25rem;
+  }
+
+  .arch-metrics {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    gap: 0.85rem;
+    margin-bottom: 1.5rem;
+  }
+
+  .arch-metric-card {
+    background: var(--color-bg-alt);
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    padding: 0.85rem 1rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.2rem;
+  }
+
+  .arch-metric-value {
+    font-family: var(--font-mono);
+    font-size: 1.15rem;
+    font-weight: 800;
+    color: var(--color-primary);
+  }
+
+  .arch-metric-label {
+    font-size: 0.76rem;
+    color: var(--color-text-muted);
+  }
+
+  .arch-flow {
+    display: flex;
+    align-items: stretch;
+    gap: 0.6rem;
+    overflow-x: auto;
+    padding-bottom: 0.25rem;
+  }
+
+  .arch-node {
+    flex: 1 1 0;
+    min-width: 155px;
+    background: var(--color-bg-alt);
+    border: 1px solid var(--color-border);
+    border-radius: 10px;
+    padding: 0.9rem;
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+  }
+
+  .arch-node-accent {
+    border-color: var(--color-primary);
+    background: rgba(0, 212, 255, 0.06);
+  }
+
+  .arch-step {
+    font-family: var(--font-mono);
+    font-size: 0.68rem;
+    font-weight: 700;
+    color: var(--color-primary);
+  }
+
+  .arch-node-title {
+    font-size: 0.86rem;
+    line-height: 1.3;
+    color: var(--color-text);
+  }
+
+  .arch-node-sub {
+    font-size: 0.75rem;
+    line-height: 1.45;
+    color: var(--color-text-muted);
+  }
+
+  .arch-arrow {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    color: var(--color-primary);
+    flex-shrink: 0;
+  }
+
+  .arch-footer {
+    margin: 1rem 0 0;
+    padding-top: 0.85rem;
+    border-top: 1px solid var(--color-border);
+    font-family: var(--font-mono);
+    font-size: 0.76rem;
+    color: var(--color-text-muted);
+  }
+
+  @media (max-width: 768px) {
+    .arch-panel {
+      padding: 1.25rem;
+    }
+
+    .arch-metrics {
+      grid-template-columns: 1fr;
+    }
+
+    .arch-flow {
+      flex-direction: column;
+    }
+
+    .arch-arrow {
+      transform: rotate(90deg);
+      padding: 0.15rem 0;
+    }
+  }
+</style>

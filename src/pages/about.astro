@@ -127,10 +127,12 @@ try {
           })() : null
         };
       }
+    } else {
+      console.warn(`GitHub GraphQL returned status ${res.status}`);
     }
   }
-} catch {
-  console.warn('Failed to fetch GitHub stats');
+} catch (err) {
+  console.warn('Failed to fetch GitHub stats:', err instanceof Error ? err.message : String(err));
 }
 
 const experience = [
@@ -490,7 +492,7 @@ const {
             </div>
           </div>
           <p class="os-card-desc">
-            Authored and published <strong>6 open-source Angular libraries</strong> and utilities on the public npm registry, providing drop-in loading indicators, markdown template renderers, custom icons, and directives.
+            Authored and published <strong>6 open-source packages</strong> (5 Angular libraries and 1 personal utility package) on the public npm registry, providing drop-in loading indicators, markdown template renderers, custom icons, and directives.
           </p>
           <div class="os-stats">
             <span class="os-stat-pill">6 NPM Packages</span>
