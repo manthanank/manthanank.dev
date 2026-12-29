@@ -3,7 +3,6 @@ title: "CoverDrive Cricket Academy"
 description: "Elite Cricket Academy platform featuring interactive bat swing telemetry radar, 22-yard pitch simulation, and automated trial booking."
 pubDate: 2026-11-06
 tags: ["Next.js", "React", "Tailwind CSS", "Framer Motion", "SportsTech"]
-github: "https://github.com/manthanank/coverdrive-cricket"
 live: "https://coverdrive-cricket.vercel.app"
 featured: true
 category: "landing"

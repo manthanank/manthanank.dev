@@ -32,7 +32,6 @@ export const workProjects: PortfolioProject[] = [
     description:
       '20-second patient check-ins and remote patient monitoring for clinics: daily check-ins, alert triage queue, and automated CMS CPT billing time tracking.',
     tags: ['TypeScript', 'PostgreSQL', 'Supabase', 'Healthcare', 'Next.js'],
-    live: 'https://carepulse.3-130-85-220.sslip.io/',
     company: 'Tech Ventures Group',
     kind: 'Client Production',
     slug: 'carepulse',
@@ -83,7 +82,6 @@ export const landingProjects: PortfolioProject[] = [
     description:
       'Elite cricket performance platform featuring interactive bat swing telemetry and 22-yard pitch simulation.',
     tags: ['Next.js', 'React', 'Tailwind CSS', 'Framer Motion', 'SportsTech'],
-    github: 'https://github.com/manthanank/coverdrive-cricket',
     live: 'https://coverdrive-cricket.vercel.app',
     kind: 'Interactive Demo',
     slug: 'coverdrive-cricket',
@@ -93,7 +91,6 @@ export const landingProjects: PortfolioProject[] = [
     description:
       'Autonomous multi-agent AI orchestration and deterministic governance platform with sub-100ms MCP tool calling.',
     tags: ['Next.js', 'React', 'Framer Motion', 'AI Agents', 'MCP'],
-    github: 'https://github.com/manthanank/nexus-landing',
     live: 'https://nexus-landing-app.vercel.app',
     kind: 'Interactive Demo',
     slug: 'nexus-landing',
@@ -103,7 +100,6 @@ export const landingProjects: PortfolioProject[] = [
     description:
       'Cloud security posture management and zero-trust runtime policy compiler engine.',
     tags: ['Next.js', 'React', 'Tailwind CSS', 'Cybersecurity', 'Zero-Trust'],
-    github: 'https://github.com/manthanank/aegis-landing',
     live: 'https://aegis-landing-app.vercel.app',
     kind: 'Interactive Demo',
     slug: 'aegis-landing',
@@ -113,7 +109,6 @@ export const landingProjects: PortfolioProject[] = [
     description:
       'Sub-millisecond OpenTelemetry distributed span ingestion powered by eBPF kernel probes and ClickHouse.',
     tags: ['Next.js', 'React', 'eBPF', 'Observability', 'OpenTelemetry'],
-    github: 'https://github.com/manthanank/trace-landing',
     live: 'https://trace-landing-app.vercel.app',
     kind: 'Interactive Demo',
     slug: 'trace-landing',
@@ -123,7 +118,6 @@ export const landingProjects: PortfolioProject[] = [
     description:
       'Hyper-local farm-fresh grocery delivery within 30 minutes, featuring live cart drawer and grower traceability.',
     tags: ['React', 'Tailwind CSS', 'E-Commerce', 'UX Design'],
-    github: 'https://github.com/manthanank/freshcart-landing',
     live: 'https://freshcart-landing.vercel.app',
     kind: 'Interactive Demo',
     slug: 'freshcart-landing',
@@ -133,7 +127,6 @@ export const landingProjects: PortfolioProject[] = [
     description:
       'Production-ready Next.js landing page scaffolding and preset architecture engine for high-velocity software engineering.',
     tags: ['Next.js', 'TypeScript', 'Tailwind CSS', 'Developer Tools'],
-    github: 'https://github.com/manthanank/landing-forge',
     live: 'https://landing-forge-app.vercel.app',
     kind: 'Interactive Demo',
     slug: 'landing-forge',

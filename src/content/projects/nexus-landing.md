@@ -3,7 +3,6 @@ title: "Nexus Agents"
 description: "Autonomous multi-agent AI orchestration and deterministic governance platform with sub-100ms MCP tool calling."
 pubDate: 2026-11-06
 tags: ["Next.js", "React", "Framer Motion", "AI Agents", "MCP"]
-github: "https://github.com/manthanank/nexus-landing"
 live: "https://nexus-landing-app.vercel.app"
 featured: true
 category: "landing"

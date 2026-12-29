@@ -1,12 +1,17 @@
 import type { APIRoute } from 'astro';
 import { db, Subscribers } from 'astro:db';
 import { isValidEmail, jsonResponse } from '../../lib/api-utils';
+import { isSameOriginRequest } from '../../lib/admin-auth';
 import { checkRateLimit, getClientIp } from '../../lib/rate-limit';
 
 export const prerender = false;
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, url }) => {
   try {
+    if ((request.headers.get('origin') || request.headers.get('referer')) && !isSameOriginRequest(request, url)) {
+      return jsonResponse({ error: 'Invalid request origin.' }, 403);
+    }
+
     const ip = getClientIp(request);
     const limit = checkRateLimit(`newsletter:${ip}`, 5, 60_000);
     if (!limit.allowed) {
@@ -27,7 +32,7 @@ export const POST: APIRoute = async ({ request }) => {
     const id = crypto.randomUUID();
     const inserted = await db
       .insert(Subscribers)
-      .values({ id, email: rawEmail })
+      .values({ id, email: rawEmail, createdAt: new Date() })
       .onConflictDoNothing()
       .returning({ id: Subscribers.id });
 

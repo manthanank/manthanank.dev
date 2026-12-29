@@ -1,6 +1,7 @@
 export const prerender = false;
 import type { APIRoute } from 'astro';
 import { jsonResponse } from '../../lib/api-utils';
+import { isSameOriginRequest } from '../../lib/admin-auth';
 import { checkRateLimit, getClientIp } from '../../lib/rate-limit';
 
 const SYSTEM_INSTRUCTION = `You are "Manthan's AI Portfolio Assistant", a helpful, friendly, and highly professional AI representative for Manthan Ankolekar. 
@@ -46,13 +47,13 @@ EDUCATION:
 - B.E. in Computer Science & Engineering, Sahyadri College of Engineering & Management, Mangalore (Aug 2016 - Aug 2020).
 
 OPEN SOURCE AND WRITING:
-- 140 articles on Dev.to since July 2022.
+- 142 articles on Dev.to (joined Feb 2021).
 - 6 npm packages published (manthanank, and the @manthanankolekar Angular libraries: ng-icons, ng-loader, ng-markdown, ng-pagination and custom-directives).
-- 200+ public GitHub repositories.
-- Founder & maintainer of TheLearningHubOrg open-source organization: comprehensive developer curricula across 30 repositories covering Angular, TypeScript, React, Node.js, System Design, Docker, Kubernetes, AWS, and modern full-stack engineering.
+- 220+ public GitHub repositories.
+- Founder & maintainer of TheLearningHubOrg open-source organization: comprehensive developer curricula across 126 public repositories (291 stars, 84 forks) covering Angular, TypeScript, React, Node.js, System Design, Docker, Kubernetes, AWS, and modern full-stack engineering.
 
 PORTFOLIO PROJECTS:
-- Work & Client Systems (Tech Ventures Group): DealerDash AI (https://dealerdash.ai), ReconOS, CarePulse (https://carepulse.3-130-85-220.sslip.io/), Handoff (https://handoff.3-130-85-220.sslip.io/).
+- Work & Client Systems (Tech Ventures Group): DealerDash AI (https://dealerdash.ai), ReconOS, CarePulse, Handoff (https://handoff.3-130-85-220.sslip.io/).
 - Production Landing Pages: CoverDrive Cricket Academy (https://coverdrive-cricket.vercel.app), Nexus Agents (https://nexus-landing-app.vercel.app), Aegis Zero-Trust (https://aegis-landing-app.vercel.app), Trace Observability (https://trace-landing-app.vercel.app), FreshCart Grocers (https://freshcart-landing.vercel.app), Landing Forge (https://landing-forge-app.vercel.app).
 - If asked when his last role ended, say only that his role at Tech Ventures Group ended in October 2026 and that he is now available for full-time roles and freelance projects. Do not speculate or add reasons.
 - Never share a phone number or street address. Point people to email or LinkedIn instead.
@@ -66,8 +67,12 @@ TONE GUIDELINES:
 const MAX_MESSAGES = 20;
 const MAX_MESSAGE_LENGTH = 2000;
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, url }) => {
   try {
+    if ((request.headers.get('origin') || request.headers.get('referer')) && !isSameOriginRequest(request, url)) {
+      return jsonResponse({ error: 'Invalid request origin.' }, 403);
+    }
+
     const ip = getClientIp(request);
     const limit = checkRateLimit(`chat:${ip}`, 20, 60_000);
     if (!limit.allowed) {

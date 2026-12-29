@@ -3,7 +3,6 @@ title: "Landing Forge"
 description: "Production-ready Next.js landing page scaffolding and preset architecture engine for high-velocity software engineering."
 pubDate: 2026-11-05
 tags: ["Next.js", "TypeScript", "Tailwind CSS", "Developer Tools"]
-github: "https://github.com/manthanank/landing-forge"
 live: "https://landing-forge-app.vercel.app"
 featured: true
 category: "landing"

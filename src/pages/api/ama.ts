@@ -1,6 +1,7 @@
 import type { APIRoute } from 'astro';
 import { db, AMAQuestions, desc, eq, sql } from 'astro:db';
 import { jsonResponse, sanitizeEmailSubjectPart } from '../../lib/api-utils';
+import { isSameOriginRequest } from '../../lib/admin-auth';
 import { checkRateLimit, getClientIp } from '../../lib/rate-limit';
 
 export const prerender = false;
@@ -21,8 +22,12 @@ async function ensureTable() {
 }
 
 // POST /api/ama — submit a new question
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, url }) => {
   try {
+    if ((request.headers.get('origin') || request.headers.get('referer')) && !isSameOriginRequest(request, url)) {
+      return jsonResponse({ error: 'Invalid request origin.' }, 403);
+    }
+
     const ip = getClientIp(request);
     const limit = checkRateLimit(`ama-post:${ip}`, 5, 60_000);
     if (!limit.allowed) {

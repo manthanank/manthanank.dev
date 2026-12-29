@@ -2,7 +2,7 @@
 import BaseLayout from '../layouts/BaseLayout.astro';
 ---
 
-<BaseLayout title="404: Page Not Found | Manthan Ankolekar">
+<BaseLayout title="404: Page Not Found | Manthan Ankolekar" noindex={true}>
   <div class="error-page">
     <div class="container grid-container">
       <!-- Error Message Panel -->
@@ -212,7 +212,16 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       'keydown',
       (e) => {
         const active = document.activeElement as HTMLElement | null;
-        if (active?.tagName === 'INPUT' || active?.tagName === 'TEXTAREA') return;
+        if (
+          active?.tagName === 'INPUT' ||
+          active?.tagName === 'TEXTAREA' ||
+          active?.tagName === 'SELECT' ||
+          active?.tagName === 'A' ||
+          active?.tagName === 'BUTTON' ||
+          active?.isContentEditable
+        ) {
+          return;
+        }
 
         if (!isPlaying) {
           if (e.key === ' ' || e.key === 'Enter') {

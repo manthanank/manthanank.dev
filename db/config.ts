@@ -1,4 +1,4 @@
-import { defineDb, defineTable, column } from 'astro:db';
+import { defineDb, defineTable, column, NOW } from 'astro:db';
 
 const PageViews = defineTable({
   columns: {
@@ -18,7 +18,7 @@ const Subscribers = defineTable({
   columns: {
     id: column.text({ primaryKey: true }),
     email: column.text({ unique: true }),
-    createdAt: column.date({ default: new Date() }),
+    createdAt: column.date({ default: NOW }),
   }
 });
 
@@ -28,7 +28,7 @@ const Guestbook = defineTable({
     name: column.text(),
     email: column.text({ optional: true }),
     message: column.text(),
-    createdAt: column.date({ default: new Date() }),
+    createdAt: column.date({ default: NOW }),
   }
 });
 
@@ -38,7 +38,7 @@ const Comments = defineTable({
     postSlug: column.text(),
     name: column.text(),
     message: column.text(),
-    createdAt: column.date({ default: new Date() }),
+    createdAt: column.date({ default: NOW }),
   }
 });
 
@@ -49,7 +49,7 @@ const AMAQuestions = defineTable({
     question: column.text(),
     answer: column.text({ optional: true }),
     answered: column.boolean({ default: false }),
-    createdAt: column.date({ default: new Date() }),
+    createdAt: column.date({ default: NOW }),
   }
 });
 

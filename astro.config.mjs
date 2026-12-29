@@ -8,7 +8,7 @@ export default defineConfig({
   output: 'server',
   integrations: [
     sitemap({
-      customPages: ['https://manthanank.dev/series/mastering-angular'],
+      customPages: ['https://manthanank.dev/series/mastering-angular/'],
       filter: (page) => !page.endsWith('/admin/') && !page.endsWith('/admin'),
     }),
     db(),

@@ -19,8 +19,8 @@ const configured = isAdminConfigured();
 let hasSession = configured && verifyAdminSessionCookie(Astro.cookies);
 let error = '';
 
-// Handle logout via POST or explicit query param
-if (Astro.url.searchParams.has('logout') || (Astro.request.method === 'POST' && Astro.url.searchParams.get('action') === 'logout')) {
+// Handle logout via POST only (prevents GET-based logout CSRF)
+if (Astro.request.method === 'POST' && Astro.url.searchParams.get('action') === 'logout' && isSameOriginRequest(Astro.request, Astro.url)) {
   Astro.cookies.delete(ADMIN_COOKIE_NAME, { path: '/' });
   return Astro.redirect('/admin');
 }

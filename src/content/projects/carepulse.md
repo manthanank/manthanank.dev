@@ -3,7 +3,6 @@ title: "CarePulse"
 description: "20-second patient check-ins and remote patient monitoring for clinics: daily check-ins, alert triage queue, and automated CPT billing time tracking."
 pubDate: 2026-08-15
 tags: ["TypeScript", "PostgreSQL", "Supabase", "Healthcare", "Next.js"]
-live: "https://carepulse.3-130-85-220.sslip.io/"
 company: "Tech Ventures Group"
 featured: true
 category: "work"
@@ -33,5 +32,5 @@ To solve this, CarePulse incorporates adaptive patient baselines rather than rig
 ## Technology Stack
 
 - **Frontend**: Next.js, React 19, TypeScript, Tailwind CSS, Lucide Icons, and accessible Radix UI primitives.
-- **Backend & Database**: PostgreSQL with row-level security (RLS) guaranteeing strict HIPAA compliance and multi-tenant isolation between independent practices.
+- **Backend & Database**: PostgreSQL with row-level security (RLS) supporting multi-tenant isolation and HIPAA-aligned access controls between independent practices.
 - **Business Logic & Billing**: Postgres stored procedures and transactional triggers calculating billable minute thresholds without floating point calculation errors.

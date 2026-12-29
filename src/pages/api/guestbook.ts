@@ -1,12 +1,17 @@
 import type { APIRoute } from 'astro';
 import { jsonResponse } from '../../lib/api-utils';
+import { isSameOriginRequest } from '../../lib/admin-auth';
 import { createGuestbookEntry, validateGuestbookInput } from '../../lib/guestbook';
 import { checkRateLimit, getClientIp } from '../../lib/rate-limit';
 
 export const prerender = false;
 
-export const POST: APIRoute = async ({ request }) => {
+export const POST: APIRoute = async ({ request, url }) => {
   try {
+    if ((request.headers.get('origin') || request.headers.get('referer')) && !isSameOriginRequest(request, url)) {
+      return jsonResponse({ error: 'Invalid request origin.' }, 403);
+    }
+
     const ip = getClientIp(request);
     const limit = checkRateLimit(`guestbook-post:${ip}`, 5, 60_000);
     if (!limit.allowed) {

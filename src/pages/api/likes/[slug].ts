@@ -2,10 +2,15 @@ export const prerender = false;
 import { db, PageLikes, eq, sql } from 'astro:db';
 import type { APIRoute } from 'astro';
 import { jsonResponse } from '../../../lib/api-utils';
+import { isSameOriginRequest } from '../../../lib/admin-auth';
 import { checkRateLimit, getClientIp } from '../../../lib/rate-limit';
 import { isValidSlug } from '../../../lib/slugs';
 
-export const POST: APIRoute = async ({ params, request }) => {
+export const POST: APIRoute = async ({ params, request, url }) => {
+  if ((request.headers.get('origin') || request.headers.get('referer')) && !isSameOriginRequest(request, url)) {
+    return jsonResponse({ error: 'Invalid request origin.' }, 403);
+  }
+
   const slug = params.slug;
   if (!isValidSlug(slug)) {
     return jsonResponse({ error: 'Invalid slug.' }, 400);

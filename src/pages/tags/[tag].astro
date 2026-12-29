@@ -58,8 +58,11 @@ const preferredLabel =
   matchedLabels.find((t) => t.trim() !== t.trim().toLowerCase()) || matchedLabels[0] || paramTag || 'Unknown';
 const decodedTag = preferredLabel.trim();
 
-if (combinedBlog.length === 0 && projects.length === 0) {
+const isNotFound = combinedBlog.length === 0 && projects.length === 0;
+if (isNotFound) {
   Astro.response.status = 404;
+  Astro.response.headers.set('Cache-Control', 'no-store');
+  Astro.response.headers.delete('Netlify-CDN-Cache-Control');
 }
 ---
 
@@ -67,6 +70,7 @@ if (combinedBlog.length === 0 && projects.length === 0) {
   title={`${decodedTag} | Tag`}
   description={`Posts and projects tagged with ${decodedTag}.`}
   ogId={`tag-${decodedTag}`}
+  noindex={isNotFound}
 >
   <section class="section tag-hero">
     <div class="container">

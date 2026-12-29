@@ -5,6 +5,7 @@ import SkillBadge from '../components/SkillBadge.astro';
 import ExperienceItem from '../components/ExperienceItem.astro';
 import TestimonialCard from '../components/TestimonialCard.astro';
 import { NPM_PACKAGES } from '../data/npm-packages';
+import { isExcludedRepo } from '../data/excluded-repos';
 import { setPublicCdnCache } from '../lib/api-utils';
 
 setPublicCdnCache(Astro.response, 300, 3600);
@@ -36,7 +37,7 @@ const GITHUB_USERNAME = 'manthanank';
 const statsQuery = `
   query ($username: String!) {
     user(login: $username) {
-      repositories(first: 100, ownerAffiliations: OWNER, isFork: false, orderBy: {field: PUSHED_AT, direction: DESC}) {
+      repositories(first: 100, privacy: PUBLIC, ownerAffiliations: OWNER, isFork: false, orderBy: {field: PUSHED_AT, direction: DESC}) {
         totalCount
         nodes {
           name
@@ -93,13 +94,14 @@ try {
       const { data } = await res.json();
       const user = data?.user;
 
+      const publicNodes = (user?.repositories?.nodes || []).filter((repo: any) => !isExcludedRepo(repo?.name));
       githubStats.repos = user?.repositories?.totalCount || 0;
-      githubStats.stars = user?.repositories?.nodes?.reduce((acc: number, repo: any) => acc + repo.stargazerCount, 0) || 0;
+      githubStats.stars = publicNodes.reduce((acc: number, repo: any) => acc + repo.stargazerCount, 0);
       githubStats.commits = (user?.contributionsCollection?.totalCommitContributions || 0) + (user?.contributionsCollection?.restrictedContributionsCount || 0);
 
       // Calculate top languages
       const langCounts: Record<string, number> = {};
-      user?.repositories?.nodes?.forEach((repo: any) => {
+      publicNodes.forEach((repo: any) => {
         repo.languages?.nodes?.forEach((lang: any) => {
           langCounts[lang.name] = (langCounts[lang.name] || 0) + 1;
         });
@@ -109,8 +111,8 @@ try {
         .slice(0, 5)
         .map(([name]) => name);
 
-      // Latest Activity
-      const latestRepo = user?.repositories?.nodes?.[0];
+      // Latest Activity (public non-excluded repos only)
+      const latestRepo = publicNodes[0];
       if (latestRepo) {
         const commit = latestRepo.defaultBranchRef?.target;
         githubStats.latestActivity = {
@@ -269,11 +271,11 @@ const {
         </div>
         <div class="about-stats">
           <div class="stat">
-            <span class="stat-number">{repos || '200+'}</span>
-            <span class="stat-label">Repositories</span>
+            <span class="stat-number">{repos || '220+'}</span>
+            <span class="stat-label">Public Repos</span>
           </div>
           <div class="stat">
-            <span class="stat-number">{stars || '45'}</span>
+            <span class="stat-number">{stars || '95+'}</span>
             <span class="stat-label">Total Stars</span>
           </div>
           <div class="stat">
@@ -359,8 +361,8 @@ const {
           <li><strong>Angular in production</strong> — recruitment and traffic management platforms, a multi-role hospital system, API dashboards, IoT admin panels</li>
           <li><strong>Next.js and Python Flask microservices</strong> — dealer management software and LLM vision pipelines for vehicle reconditioning</li>
           <li><strong>{NPM_PACKAGES.length} npm packages published</strong>, listed on the <a href="/packages">packages page</a></li>
-          <li><strong>140 articles on Dev.to</strong> on Angular, Node.js and TypeScript, also listed on <a href="/blog">this blog</a></li>
-          <li><strong>30 open-source repositories &amp; 100+ developer guides</strong> maintained in <a href="https://github.com/TheLearningHubOrg" target="_blank" rel="noopener noreferrer">TheLearningHubOrg</a></li>
+          <li><strong>142 articles on Dev.to</strong> on Angular, Node.js and TypeScript, also listed on <a href="/blog">this blog</a></li>
+          <li><strong>126 public open-source repositories &amp; 100+ developer guides</strong> maintained in <a href="https://github.com/TheLearningHubOrg" target="_blank" rel="noopener noreferrer">TheLearningHubOrg</a></li>
         </ul>
       </div>
 
@@ -442,11 +444,11 @@ const {
             </div>
           </div>
           <p class="os-card-desc">
-            An open-source developer curriculum spanning <strong>30 repositories</strong> and <strong>100+ developer guides</strong> covering Angular 19+ Signals, TypeScript strict mode, React 19, distributed System Design, Docker, and Kubernetes.
+            An open-source developer curriculum spanning <strong>126 public repositories</strong> and <strong>100+ developer guides</strong> (291 stars, 84 forks) covering Angular 19+ Signals, TypeScript strict mode, React 19, distributed System Design, Docker, and Kubernetes.
           </p>
           <div class="os-stats">
-            <span class="os-stat-pill">30 Repositories</span>
-            <span class="os-stat-pill">100+ Deep-Dive Guides</span>
+            <span class="os-stat-pill">126 Repositories</span>
+            <span class="os-stat-pill">291 Stars · 84 Forks</span>
           </div>
           <div class="os-card-links">
             <a href="https://github.com/TheLearningHubOrg" target="_blank" rel="noopener noreferrer" class="btn btn-outline btn-sm">

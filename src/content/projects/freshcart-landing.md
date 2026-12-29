@@ -3,7 +3,6 @@ title: "FreshCart Grocers"
 description: "Farm-fresh grocery delivery in 30 minutes, featuring an interactive cart drawer, grower traceability, and real-time delivery slot reservation."
 pubDate: 2026-11-05
 tags: ["React", "Tailwind CSS", "E-Commerce", "UX Design"]
-github: "https://github.com/manthanank/freshcart-landing"
 live: "https://freshcart-landing.vercel.app"
 featured: true
 category: "landing"

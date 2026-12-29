@@ -3,7 +3,6 @@ title: "Trace Observability"
 description: "Sub-millisecond OpenTelemetry distributed span ingestion powered by pure eBPF kernel probes and ClickHouse."
 pubDate: 2026-11-06
 tags: ["Next.js", "React", "eBPF", "Observability", "OpenTelemetry"]
-github: "https://github.com/manthanank/trace-landing"
 live: "https://trace-landing-app.vercel.app"
 featured: true
 category: "landing"

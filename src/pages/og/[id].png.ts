@@ -94,13 +94,21 @@ async function readFirstExisting(candidates: string[]): Promise<Buffer | null> {
   return null;
 }
 
+function safeDecodeURIComponent(value: string): string {
+  try {
+    return decodeURIComponent(value);
+  } catch {
+    return value;
+  }
+}
+
 async function resolveMetadata(id: string): Promise<{ title: string; description: string; isArticle: boolean }> {
   if (MAIN_PAGES[id]) {
     return { ...MAIN_PAGES[id], isArticle: false };
   }
 
   const [posts, projects, snippets] = await Promise.all([
-    getCollection('blog'),
+    getCollection('blog', ({ data }) => !data.draft),
     getCollection('projects'),
     getCollection('snippets'),
   ]);
@@ -121,7 +129,7 @@ async function resolveMetadata(id: string): Promise<{ title: string; description
   }
 
   if (id.startsWith('tag-')) {
-    const tag = decodeURIComponent(id.slice(4));
+    const tag = safeDecodeURIComponent(id.slice(4));
     return {
       title: `#${tag}`,
       description: `Articles and projects tagged with ${tag}.`,
@@ -130,7 +138,7 @@ async function resolveMetadata(id: string): Promise<{ title: string; description
   }
 
   if (id.startsWith('series-')) {
-    const seriesName = decodeURIComponent(id.slice(7));
+    const seriesName = safeDecodeURIComponent(id.slice(7));
     return {
       title: seriesName,
       description: `Multi-part article series: ${seriesName}.`,
@@ -159,7 +167,10 @@ export const GET: APIRoute = async ({ params }) => {
   }
 
   const prefix = isArticle ? 'Technical Article' : 'manthanank.dev';
-  const metaText = `${prefix} • ${views} Views • ${likes} Likes`;
+  const showCounts = isArticle || views > 0 || likes > 0;
+  const metaText = showCounts
+    ? `${prefix} • ${views} Views • ${likes} Likes`
+    : `${prefix} • Full-Stack Software Engineer`;
 
   try {
     const projectRoot = process.cwd();

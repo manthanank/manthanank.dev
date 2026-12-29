@@ -3,7 +3,6 @@ title: "Aegis Zero-Trust"
 description: "Cloud security posture management and zero-trust runtime policy engine with real-time compilation."
 pubDate: 2026-11-06
 tags: ["Next.js", "React", "Tailwind CSS", "Cybersecurity", "Zero-Trust"]
-github: "https://github.com/manthanank/aegis-landing"
 live: "https://aegis-landing-app.vercel.app"
 featured: true
 category: "landing"
