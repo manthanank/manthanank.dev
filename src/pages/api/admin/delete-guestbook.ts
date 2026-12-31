@@ -4,7 +4,6 @@ import {
   isAdminConfigured,
   isSameOriginRequest,
   verifyAdminCsrfToken,
-  verifyAdminPassword,
   verifyAdminSessionCookie,
 } from '../../../lib/admin-auth';
 import { jsonResponse } from '../../../lib/api-utils';
@@ -19,7 +18,7 @@ export const POST: APIRoute = async ({ request, cookies, url }) => {
     }
 
     const ip = getClientIp(request);
-    const limit = checkRateLimit(`admin-del:${ip}`, 30, 60_000);
+    const limit = checkRateLimit(`admin-del:${ip}`, 10, 15 * 60_000);
     if (!limit.allowed) {
       return jsonResponse(
         { error: 'Too many requests. Please slow down.' },
@@ -30,7 +29,6 @@ export const POST: APIRoute = async ({ request, cookies, url }) => {
 
     const body = await request.json().catch(() => ({}));
     const id = typeof body?.id === 'string' ? body.id.trim() : '';
-    const passcode = typeof body?.passcode === 'string' ? body.passcode : undefined;
     const csrfToken =
       request.headers.get('x-csrf-token') ||
       (typeof body?.csrfToken === 'string' ? body.csrfToken : undefined);
@@ -41,10 +39,8 @@ export const POST: APIRoute = async ({ request, cookies, url }) => {
       isSameOriginRequest(request, url) &&
       verifyAdminCsrfToken(cookies, csrfToken);
 
-    const validPasscodeAuth = verifyAdminPassword(passcode);
-
-    if (!validCookieRequest && !validPasscodeAuth) {
-      return jsonResponse({ error: 'Unauthorized. Invalid session or passcode.' }, 401);
+    if (!validCookieRequest) {
+      return jsonResponse({ error: 'Unauthorized. Invalid session or CSRF token.' }, 401);
     }
 
     if (!id || id.length > 128) {

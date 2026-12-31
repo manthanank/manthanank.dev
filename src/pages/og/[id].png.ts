@@ -129,21 +129,41 @@ async function resolveMetadata(id: string): Promise<{ title: string; description
   }
 
   if (id.startsWith('tag-')) {
-    const tag = safeDecodeURIComponent(id.slice(4));
-    return {
-      title: `#${tag}`,
-      description: `Articles and projects tagged with ${tag}.`,
-      isArticle: false,
-    };
+    const requestedTag = safeDecodeURIComponent(id.slice(4)).trim().slice(0, 80).toLowerCase();
+    const knownTags = new Map<string, string>();
+    for (const p of posts) {
+      for (const t of p.data.tags || []) knownTags.set(t.toLowerCase(), t);
+    }
+    for (const p of projects) {
+      for (const t of p.data.tags || []) knownTags.set(t.toLowerCase(), t);
+    }
+    const matchedTag = knownTags.get(requestedTag);
+    if (matchedTag) {
+      return {
+        title: `#${matchedTag}`,
+        description: `Articles and projects tagged with ${matchedTag}.`,
+        isArticle: false,
+      };
+    }
+    return { ...MAIN_PAGES.home, isArticle: false };
   }
 
   if (id.startsWith('series-')) {
-    const seriesName = safeDecodeURIComponent(id.slice(7));
-    return {
-      title: seriesName,
-      description: `Multi-part article series: ${seriesName}.`,
-      isArticle: false,
-    };
+    const requestedSeries = safeDecodeURIComponent(id.slice(7)).trim().slice(0, 80).toLowerCase();
+    const knownSeries = new Map<string, string>();
+    for (const p of posts) {
+      const series = (p.data as { series?: string }).series;
+      if (series) knownSeries.set(series.toLowerCase(), series);
+    }
+    const matchedSeries = knownSeries.get(requestedSeries);
+    if (matchedSeries) {
+      return {
+        title: matchedSeries,
+        description: `Multi-part article series: ${matchedSeries}.`,
+        isArticle: false,
+      };
+    }
+    return { ...MAIN_PAGES.home, isArticle: false };
   }
 
   return { ...MAIN_PAGES.home, isArticle: false };

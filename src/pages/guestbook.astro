@@ -3,6 +3,7 @@ export const prerender = false;
 import BaseLayout from '../layouts/BaseLayout.astro';
 import { db, Guestbook as GuestbookTable, desc } from 'astro:db';
 import { createGuestbookEntry, validateGuestbookInput } from '../lib/guestbook';
+import { isSameOriginRequest } from '../lib/admin-auth';
 import { checkRateLimit, getClientIp } from '../lib/rate-limit';
 
 Astro.response.headers.set('Cache-Control', 'no-store');
@@ -11,29 +12,33 @@ let error = '';
 let success = false;
 
 if (Astro.request.method === 'POST') {
-  const ip = getClientIp(Astro.request);
-  const limit = checkRateLimit(`guestbook-post:${ip}`, 5, 60_000);
-  if (!limit.allowed) {
-    error = 'Too many submissions. Please wait a minute and try again.';
+  if (!isSameOriginRequest(Astro.request, Astro.url)) {
+    error = 'Invalid request origin.';
   } else {
-    try {
-      const data = await Astro.request.formData();
-      const validation = validateGuestbookInput({
-        name: data.get('name')?.toString(),
-        email: data.get('email')?.toString(),
-        message: data.get('message')?.toString(),
-        botField: data.get('bot-field')?.toString(),
-      });
+    const ip = getClientIp(Astro.request);
+    const limit = checkRateLimit(`guestbook-post:${ip}`, 5, 60_000);
+    if (!limit.allowed) {
+      error = 'Too many submissions. Please wait a minute and try again.';
+    } else {
+      try {
+        const data = await Astro.request.formData();
+        const validation = validateGuestbookInput({
+          name: data.get('name')?.toString(),
+          email: data.get('email')?.toString(),
+          message: data.get('message')?.toString(),
+          botField: data.get('bot-field')?.toString(),
+        });
 
-      if (!validation.ok) {
-        error = validation.error;
-      } else {
-        await createGuestbookEntry(validation.data);
-        success = true;
+        if (!validation.ok) {
+          error = validation.error;
+        } else {
+          await createGuestbookEntry(validation.data);
+          success = true;
+        }
+      } catch (e) {
+        console.error(e);
+        error = 'Something went wrong. Please try again.';
       }
-    } catch (e) {
-      console.error(e);
-      error = 'Something went wrong. Please try again.';
     }
   }
 }

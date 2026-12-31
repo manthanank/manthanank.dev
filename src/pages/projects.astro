@@ -104,6 +104,27 @@ try {
 } catch (e) {
   otherProjects = [
     {
+      title: 'Bharat SaaS Kit',
+      description: 'Zero-dependency multi-tenant SaaS starter kit with Postgres RLS, atomic UPI RPCs, and IST utilities.',
+      tags: ['TypeScript', 'PostgreSQL', 'RLS', 'UPI'],
+      github: 'https://github.com/manthanank/bharat-saas-kit',
+      kind: 'Open Source',
+    },
+    {
+      title: 'EvalGate',
+      description: 'Zero-dependency LLM evaluation CLI, library, and GitHub Action with deterministic scorers and HTML diff viewer.',
+      tags: ['TypeScript', 'LLM', 'CLI', 'GitHub Actions'],
+      github: 'https://github.com/manthanank/eval-gate',
+      kind: 'Open Source',
+    },
+    {
+      title: 'RepoPulse',
+      description: 'GitHub repository hygiene auditor CLI and stdio MCP server with SSRF-hardened live probing.',
+      tags: ['TypeScript', 'MCP', 'CLI', 'DevTools'],
+      github: 'https://github.com/manthanank/repopulse',
+      kind: 'Open Source',
+    },
+    {
       title: 'manthanank.dev',
       description: 'My portfolio site built with Astro for fast performance, SEO, and a modern UI.',
       tags: ['Astro', 'TypeScript', 'CSS'],
@@ -127,8 +148,16 @@ const workAndCareerProjects = [
   ...careerProductionProjects
 ];
 
-const allViews = await db.select().from(PageViews);
-const allLikes = await db.select().from(PageLikes);
+let allViews: Array<{ slug: string; count: number }> = [];
+let allLikes: Array<{ slug: string; count: number }> = [];
+try {
+  [allViews, allLikes] = await Promise.all([
+    db.select().from(PageViews),
+    db.select().from(PageLikes),
+  ]);
+} catch {
+  // Fallback cleanly if DB is temporarily unavailable
+}
 
 const viewsMap = new Map(allViews.map(v => [v.slug, v.count]));
 const likesMap = new Map(allLikes.map(l => [l.slug, l.count]));

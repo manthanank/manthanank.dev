@@ -48,8 +48,16 @@ const latestPosts = [
   .sort((a, b) => b.data.pubDate.valueOf() - a.data.pubDate.valueOf())
   .slice(0, 3);
 
-const allViews = await db.select().from(PageViews);
-const allLikes = await db.select().from(PageLikes);
+let allViews: Array<{ slug: string; count: number }> = [];
+let allLikes: Array<{ slug: string; count: number }> = [];
+try {
+  [allViews, allLikes] = await Promise.all([
+    db.select().from(PageViews),
+    db.select().from(PageLikes),
+  ]);
+} catch {
+  // Fallback cleanly if DB is temporarily unavailable
+}
 
 const viewsMap = new Map(allViews.map(v => [v.slug, v.count]));
 const likesMap = new Map(allLikes.map(l => [l.slug, l.count]));

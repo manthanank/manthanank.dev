@@ -11,16 +11,18 @@ setPublicCdnCache(Astro.response, 60, 300);
 
 const DEVTO_USERNAME = 'manthanank';
 
-// Fetch Astro DB Stats
-const viewsData = await db.select().from(PageViews);
-const likesData = await db.select().from(PageLikes);
-const guestbookEntries = await db.select().from(Guestbook);
-const subscriberEntries = await db.select().from(Subscribers);
+// Fetch Astro DB Stats (select only IDs for row counts to avoid over-fetching PII)
+const [viewsData, likesData, guestbookIds, subscriberIds] = await Promise.all([
+  db.select().from(PageViews),
+  db.select().from(PageLikes),
+  db.select({ id: Guestbook.id }).from(Guestbook),
+  db.select({ id: Subscribers.id }).from(Subscribers),
+]);
 
 const totalViews = viewsData.reduce((acc, v) => acc + v.count, 0);
 const totalLikes = likesData.reduce((acc, l) => acc + l.count, 0);
-const totalGuestbook = guestbookEntries.length;
-const totalSubscribers = subscriberEntries.length;
+const totalGuestbook = guestbookIds.length;
+const totalSubscribers = subscriberIds.length;
 
 // Fetch blog posts. The blog page lists local posts plus Dev.to, so count
 // both here — counting only the local collection reported 9 against the
